@@ -1,0 +1,277 @@
+.auth-page,
+.dashboard-page,
+.session-page {
+  min-height: 100vh;
+  padding-block: clamp(2rem, 7vw, 5rem);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(104 87 231 / 12%), transparent 42%),
+    var(--color-background);
+}
+
+.auth-page__inner {
+  width: min(100%, 30rem);
+  margin-inline: auto;
+}
+
+.auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 1.25rem;
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.auth-brand__mark {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid rgb(165 153 255 / 35%);
+  border-radius: 0.85rem;
+  background: linear-gradient(145deg, rgb(129 113 255 / 28%), rgb(89 78 201 / 9%));
+  color: #c6bdff;
+}
+
+.auth-brand__mark svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.auth-brand > span:last-child {
+  display: grid;
+  gap: 0.22rem;
+}
+
+.auth-brand strong {
+  font-size: 1.05rem;
+  letter-spacing: -0.045em;
+}
+
+.auth-brand small {
+  color: var(--color-text-secondary);
+  font-size: 0.61rem;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.auth-card .card__body {
+  display: grid;
+  gap: 1.5rem;
+  padding: clamp(1.25rem, 5vw, 2rem);
+}
+
+.auth-card__intro h1 {
+  margin: 0.55rem 0 0.5rem;
+  font-size: clamp(1.8rem, 7vw, 2.25rem);
+  font-weight: 620;
+  letter-spacing: -0.055em;
+  line-height: 1.12;
+}
+
+.auth-card__intro > p:last-child {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.65;
+}
+
+.auth-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.auth-form__submit {
+  width: 100%;
+  margin-top: 0.2rem;
+}
+
+.auth-card__switch {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.auth-card__switch a {
+  color: #b9afff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-card__switch a:hover {
+  color: #d4ceff;
+  text-decoration: underline;
+}
+
+.auth-error {
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgb(239 68 68 / 30%);
+  border-radius: 0.7rem;
+  background: rgb(239 68 68 / 8%);
+  color: #ffb4b4;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.auth-page__note {
+  margin: 1rem 0 0;
+  color: #79869b;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.dashboard-page__inner {
+  width: min(100%, 56rem);
+  margin-inline: auto;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: clamp(3rem, 8vw, 5.5rem);
+}
+
+.dashboard-header .auth-brand {
+  margin-bottom: 0;
+}
+
+.dashboard-welcome {
+  margin-bottom: 2rem;
+}
+
+.dashboard-welcome h1 {
+  margin: 0.65rem 0 0.55rem;
+  font-size: clamp(2.1rem, 7vw, 3.5rem);
+  font-weight: 620;
+  letter-spacing: -0.065em;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-welcome > p:last-child {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-account-card .card__body {
+  padding-top: 0;
+}
+
+.dashboard-account {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.dashboard-account__label {
+  color: #91e4c3;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.dashboard-account strong {
+  font-size: 1rem;
+  font-weight: 580;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-account > span:last-child {
+  color: var(--color-text-secondary);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-error {
+  margin-bottom: 1rem;
+}
+
+.session-page {
+  display: grid;
+  align-items: center;
+}
+
+.session-card {
+  width: min(100%, 38rem);
+  margin-inline: auto;
+  padding: clamp(1.5rem, 5vw, 2.5rem);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-card);
+  box-shadow: var(--surface-shadow);
+}
+
+.session-card h1 {
+  margin: 0.7rem 0;
+  font-size: clamp(1.7rem, 6vw, 2.4rem);
+  letter-spacing: -0.05em;
+  line-height: 1.12;
+}
+
+.session-card__message {
+  color: var(--color-text-secondary);
+  line-height: 1.65;
+}
+
+.session-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.session-card__actions .button {
+  text-decoration: none;
+}
+
+.session-card__actions svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.session-card__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  color: var(--color-text-secondary);
+  font-size: 0.88rem;
+}
+
+.session-card__spinner {
+  width: 1.2rem;
+  height: 1.2rem;
+  color: #aaa0ff;
+  animation: spin 800ms linear infinite;
+}
+
+@media (max-width: 480px) {
+  .dashboard-header {
+    align-items: flex-start;
+  }
+
+  .dashboard-header .button {
+    --button-height: 2.4rem;
+    --button-padding: 0.65rem;
+    flex: 0 0 auto;
+    font-size: 0.76rem;
+  }
+
+  .session-card__actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-card__spinner {
+    animation: none;
+  }
+}

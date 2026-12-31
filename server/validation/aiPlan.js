@@ -1,0 +1,89 @@
+import { HttpError } from '../errors/HttpError.js'
+import { MAX_GENERATED_TASKS } from '../services/geminiPlanner.js'
+import { parseDateOnly } from './resources.js'
+
+const TASK_PRIORITIES = new Set(['low', 'medium', 'high'])
+const TASK_FIELDS = new Set(['title', 'description', 'date', 'priority'])
+
+function invalidPlan() {
+  return new HttpError(
+    502,
+    'INVALID_GENERATED_PLAN',
+    'The AI planner returned tasks that do not fit this goal. Please try again.',
+  )
+}
+
+export function validateGeneratedTasks(
+  result,
+  { startDate, currentDate, targetDate, existingTasks = [] },
+) {
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    Array.isArray(result) ||
+    Object.keys(result).length !== 1 ||
+    !Array.isArray(result.tasks) ||
+    result.tasks.length < 1 ||
+    result.tasks.length > MAX_GENERATED_TASKS
+  ) {
+    throw invalidPlan()
+  }
+
+  const titles = new Set(
+    existingTasks.map((task) => task.title.trim().toLocaleLowerCase()),
+  )
+  const tasks = result.tasks.map((task) => {
+    if (
+      !task ||
+      typeof task !== 'object' ||
+      Array.isArray(task) ||
+      Object.keys(task).some((field) => !TASK_FIELDS.has(field)) ||
+      Object.keys(task).length !== TASK_FIELDS.size
+    ) {
+      throw invalidPlan()
+    }
+
+    if (
+      typeof task.title !== 'string' ||
+      !task.title.trim() ||
+      task.title.trim().length > 160 ||
+      typeof task.description !== 'string' ||
+      !task.description.trim() ||
+      task.description.trim().length > 2000 ||
+      typeof task.priority !== 'string' ||
+      !TASK_PRIORITIES.has(task.priority)
+    ) {
+      throw invalidPlan()
+    }
+
+    let date
+    try {
+      date = parseDateOnly(task.date, 'Task date')
+    } catch {
+      throw invalidPlan()
+    }
+
+    const title = task.title.trim()
+    const normalizedTitle = title.toLocaleLowerCase()
+    if (
+      date < startDate ||
+      date < currentDate ||
+      date > targetDate ||
+      titles.has(normalizedTitle)
+    ) {
+      throw invalidPlan()
+    }
+    titles.add(normalizedTitle)
+
+    return {
+      title,
+      description: task.description.trim(),
+      dueDate: date,
+      priority: task.priority,
+    }
+  })
+
+  return tasks.sort((first, second) =>
+    first.dueDate.localeCompare(second.dueDate),
+  )
+}
