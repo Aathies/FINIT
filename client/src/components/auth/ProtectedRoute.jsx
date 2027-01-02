@@ -11,7 +11,7 @@ function SessionStatus({ error, message = 'Checking your session…', onRetry })
       <section aria-labelledby="session-title" className="session-card">
         {error ? (
           <>
-            <p className="section-heading__eyebrow">TASKPILOT / SESSION</p>
+            <p className="section-heading__eyebrow">FINIT / SESSION</p>
             <h1 id="session-title">We couldn&apos;t verify your session.</h1>
             <p className="session-card__message">{error.message}</p>
             <div className="session-card__actions">
@@ -19,7 +19,7 @@ function SessionStatus({ error, message = 'Checking your session…', onRetry })
                 Try again
               </Button>
               <Link className="button button--secondary" to="/">
-                <ArrowLeft aria-hidden="true" /> Back to TaskPilot
+                <ArrowLeft aria-hidden="true" /> Back to FINIT
               </Link>
             </div>
           </>

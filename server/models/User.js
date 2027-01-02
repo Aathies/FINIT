@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt'
 import mongoose from 'mongoose'
+import { DEFAULT_TIMEZONE, getEffectiveTimezone } from '../utils/timezone.js'
 
 const userSchema = new mongoose.Schema(
   {
@@ -24,7 +25,7 @@ const userSchema = new mongoose.Schema(
     timezone: {
       type: String,
       trim: true,
-      default: 'UTC',
+      default: DEFAULT_TIMEZONE,
     },
     isEmailVerified: {
       type: Boolean,
@@ -34,6 +35,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       select: false,
+    },
+    sessionVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
   },
   {
@@ -52,7 +58,8 @@ export function toPublicUser(user) {
     id: String(user._id),
     name: user.name,
     email: user.email,
-    timezone: user.timezone || 'UTC',
+    timezone: getEffectiveTimezone(user.timezone),
+    isEmailVerified: user.isEmailVerified === true,
   }
 }
 

@@ -4,34 +4,36 @@ This document is the persistent checklist for the FINIT assignment. The **mandat
 
 ## 1. Required technology stack — Mandatory
 
-- [ ] Frontend: React with Vite
-- [ ] Backend: Node.js with Express
-- [ ] Database: MongoDB Atlas
-- [ ] ODM: Mongoose
-- [ ] Authentication: JSON Web Tokens (JWT)
-- [ ] Password hashing: bcrypt
-- [ ] AI: Gemini API with function calling
-- [ ] Scheduled automation: node-cron
-- [ ] Email: Nodemailer
+- [x] Frontend: React with Vite
+- [x] Backend: Node.js with Express
+- [x] Database integration: MongoDB through Mongoose (live Atlas credentials/connection remain unverified)
+- [x] ODM: Mongoose
+- [x] Authentication: JSON Web Tokens (JWT)
+- [x] Password hashing: bcrypt
+- [ ] AI: Gemini API with function calling for plan generation (the current plan generator uses Cloudflare Workers AI)
+- [x] Scheduled automation: node-cron
+- [x] Email: Nodemailer (live SMTP delivery remains unverified)
 - [ ] Frontend deployment: Vercel
 - [ ] Backend deployment: Render
 
+**Implementation-status note:** Checked items describe repository implementation and automated coverage, not live third-party verification. The current goal planner uses Cloudflare Workers AI; Gemini is used only for overdue-task rescheduling, so the original Gemini plan-generation requirement remains unmet. No deployment or live email delivery has been performed.
+
 ## 2. Authentication and data — Mandatory
 
-- [ ] Users can sign up and log in.
-- [ ] JWT protects authenticated routes.
-- [ ] User, goal, and task data persist in MongoDB Atlas through Mongoose.
-- [ ] The backend exposes REST API endpoints.
-- [ ] Credentials and secrets are supplied through environment variables, not committed to source control.
-- [ ] Passwords are hashed with bcrypt.
+- [x] Users can sign up and log in.
+- [x] JWT protects authenticated routes.
+- [x] User, goal, and task data persist through Mongoose (Atlas connection not live-verified).
+- [x] The backend exposes REST API endpoints.
+- [x] Credentials and secrets are supplied through environment variables, not committed to source control.
+- [x] Passwords are hashed with bcrypt.
 
 ## 3. Mandatory application features
 
-- [ ] Users can enter a goal and receive an AI-generated task plan.
-- [ ] Tasks are displayed by date, and users can mark tasks as completed.
-- [ ] Users can edit and delete tasks.
-- [ ] Each goal displays a progress bar.
-- [ ] The application automatically sends daily email reminders for tasks due that day.
+- [x] Users can enter a goal and receive an AI-generated task plan (Cloudflare Workers AI).
+- [x] Tasks are displayed by date, and users can mark tasks as completed.
+- [x] Users can edit and delete tasks.
+- [x] Each goal displays a progress bar.
+- [x] The application schedules daily email reminders for tasks due that day (delivery tests use mocked SMTP).
 
 ## 4. Gemini function-calling workflow — Mandatory
 
@@ -47,19 +49,19 @@ The backend must:
 
 ## 5. Daily email automation — Mandatory
 
-- [ ] Schedule daily automation with node-cron.
-- [ ] Identify tasks due that day and send reminder emails using Nodemailer.
-- [ ] Keep SMTP credentials in environment variables.
+- [x] Schedule daily automation with node-cron.
+- [x] Identify tasks due that day and send reminder emails using Nodemailer.
+- [x] Keep SMTP credentials in environment variables.
 
 ## 6. Bonus features
 
 - [ ] AI-assisted re-planning of missed tasks.
-- [ ] Calendar export as an `.ics` file.
+- [x] Calendar export as an owner-scoped `.ics` file (dated tasks and goal deadlines).
 
 ## 7. Deployment — Mandatory
 
-- [ ] Deploy the frontend to Vercel.
-- [ ] Deploy the backend to Render.
+- [ ] Deploy the frontend to Vercel (configuration prepared; deployment not performed).
+- [ ] Deploy the backend to Render (Blueprint prepared; deployment not performed).
 - [ ] Configure production secrets as deployment environment variables; do not commit credentials.
 - [ ] Record the live application URL for the final submission.
 
@@ -72,10 +74,10 @@ The backend must:
 
 ## 9. Security checklist
 
-- [ ] Never commit MongoDB, Gemini, SMTP, or JWT credentials.
-- [ ] Keep local environment files ignored by Git.
-- [ ] Generate the JWT secret locally during a later implementation phase.
+- [x] Never commit MongoDB, Gemini, SMTP, or JWT credentials.
+- [x] Keep local environment files ignored by Git.
+- [x] Production Blueprint generates `JWT_SECRET`; no secret value is stored in the repository.
 
 ## 10. Development boundary
 
-Phase 1 covers only workspace setup, Git initialization, `.gitignore`, and this requirements checklist. Do not implement application features or install application dependencies during Phase 1.
+This was the historical Phase 1 boundary. Application features have since been implemented; treat the status notes and remaining unchecked deployment/submission items above as current.

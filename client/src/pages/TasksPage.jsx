@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { CalendarDays, Plus, Search } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext.jsx'
 import {
   completeTask,
   createTask,
   deleteTask,
+  exportCalendar,
   getGoals,
   getTasks,
   undoTask,
@@ -18,11 +20,17 @@ import { Input, Select } from '../components/common/FormControls.jsx'
 import ConfirmDialog from '../components/productivity/ConfirmDialog.jsx'
 import TaskForm from '../components/productivity/TaskForm.jsx'
 import TaskList from '../components/productivity/TaskList.jsx'
-import TaskPilotLayout from '../components/productivity/TaskPilotLayout.jsx'
 import { getDateOnlyInTimezone } from '../utils/dateOnly.js'
+import { downloadBlob } from '../utils/downloadBlob.js'
+import { springTransition } from '../utils/motion.js'
 import './ProductivityPages.css'
 
 const INITIAL_FILTERS = { status: '', priority: '', goalId: '' }
+const TASK_STATUS_OPTIONS = [
+  { label: 'All', value: '' },
+  { label: 'Pending', value: 'pending' },
+  { label: 'Completed', value: 'completed' },
+]
 
 function TasksPage() {
   const { user } = useAuth()
@@ -34,24 +42,27 @@ function TasksPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [calendarExportError, setCalendarExportError] = useState('')
+  const [isExportingCalendar, setIsExportingCalendar] = useState(false)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingTask, setEditingTask] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
-  const [workingTaskId, setWorkingTaskId] = useState('')
+  const [workingTaskIds, setWorkingTaskIds] = useState(() => new Set())
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleteError, setDeleteError] = useState('')
   const [isDeleting, setIsDeleting] = useState(false)
   const requestVersion = useRef(0)
+  const inFlightTaskIds = useRef(new Set())
+  const shouldReduceMotion = useReducedMotion()
 
   const loadTasks = useCallback(async () => {
     const requestId = ++requestVersion.current
-    setIsLoading(true)
-    setLoadError('')
     try {
       const response = await getTasks({ ...filters, search })
       if (requestId !== requestVersion.current) {
         return
       }
+      setLoadError('')
       const goalNames = new Map(goals.map((goal) => [goal.id, goal.title]))
       setTasks(
         response.tasks.map((task) => ({
@@ -107,21 +118,37 @@ function TasksPage() {
   }
 
   async function handleTaskStatus(task, complete) {
-    setWorkingTaskId(task.id)
+    if (inFlightTaskIds.current.has(task.id)) {
+      return
+    }
+    inFlightTaskIds.current.add(task.id)
+    setWorkingTaskIds((current) => new Set(current).add(task.id))
     setLoadError('')
     try {
-      if (complete) {
-        await completeTask(task.id)
-      } else {
-        await undoTask(task.id)
-      }
-      await loadTasks()
+      const response = complete
+        ? await completeTask(task.id)
+        : await undoTask(task.id)
+      setTasks((currentTasks) => {
+        const updatedTasks = currentTasks.map((currentTask) =>
+          currentTask.id === response.task.id
+            ? { ...currentTask, ...response.task }
+            : currentTask,
+        )
+        return filters.status && response.task.status !== filters.status
+          ? updatedTasks.filter((currentTask) => currentTask.id !== response.task.id)
+          : updatedTasks
+      })
     } catch (error) {
       setLoadError(
         error instanceof Error ? error.message : 'Task status could not be updated.',
       )
     } finally {
-      setWorkingTaskId('')
+      inFlightTaskIds.current.delete(task.id)
+      setWorkingTaskIds((current) => {
+        const next = new Set(current)
+        next.delete(task.id)
+        return next
+      })
     }
   }
 
@@ -145,24 +172,59 @@ function TasksPage() {
     }
   }
 
+  async function handleCalendarExport() {
+    setCalendarExportError('')
+    setIsExportingCalendar(true)
+    try {
+      const calendar = await exportCalendar()
+      downloadBlob(calendar, 'finit-calendar.ics')
+      setFeedback('Calendar export downloaded.')
+    } catch (error) {
+      setCalendarExportError(
+        error instanceof Error
+          ? error.message
+          : 'Calendar export could not be downloaded.',
+      )
+    } finally {
+      setIsExportingCalendar(false)
+    }
+  }
+
   return (
-    <TaskPilotLayout>
+    <>
       <section className="productivity-heading">
         <div>
           <p className="section-heading__eyebrow">YOUR PERSONAL SPACE / TASKS</p>
           <h1>Tasks</h1>
           <p>Keep your next steps clear, focused and moving forward.</p>
         </div>
-        <Button
-          icon={<Plus aria-hidden="true" />}
-          onClick={() => {
-            setEditingTask(null)
-            setIsFormOpen(true)
-          }}
-        >
-          New task
-        </Button>
+        <div className="productivity-actions">
+          <Button
+            disabled={isExportingCalendar}
+            icon={<CalendarDays aria-hidden="true" />}
+            loading={isExportingCalendar}
+            onClick={handleCalendarExport}
+            variant="secondary"
+          >
+            Export calendar
+          </Button>
+          <Button
+            icon={<Plus aria-hidden="true" />}
+            onClick={() => {
+              setEditingTask(null)
+              setIsFormOpen(true)
+            }}
+          >
+            New task
+          </Button>
+        </div>
       </section>
+
+      {calendarExportError && (
+        <p className="auth-error productivity-alert" role="alert">
+          {calendarExportError}
+        </p>
+      )}
 
       {feedback && (
         <p aria-live="polite" className="productivity-feedback" role="status">
@@ -186,17 +248,41 @@ function TasksPage() {
           type="search"
           value={searchInput}
         />
-        <Select
+        <div
           aria-label="Filter by status"
-          onChange={(event) =>
-            setFilters((current) => ({ ...current, status: event.target.value }))
-          }
-          placeholder="All statuses"
-          value={filters.status}
+          className="task-status-tabs"
+          role="group"
         >
-          <option value="pending">Pending</option>
-          <option value="completed">Completed</option>
-        </Select>
+          {TASK_STATUS_OPTIONS.map((option) => {
+            const isActive = filters.status === option.value
+            return (
+              <button
+                aria-pressed={isActive}
+                className={`task-status-tabs__button${isActive ? ' is-active' : ''}`}
+                key={option.value || 'all'}
+                onClick={() =>
+                  setFilters((current) => ({
+                    ...current,
+                    status: option.value,
+                  }))
+                }
+                type="button"
+              >
+                {isActive && (
+                  <motion.span
+                    aria-hidden="true"
+                    className="task-status-tabs__pill"
+                    layoutId={
+                      shouldReduceMotion ? undefined : 'task-status-pill'
+                    }
+                    transition={springTransition}
+                  />
+                )}
+                <span>{option.label}</span>
+              </button>
+            )
+          })}
+        </div>
         <Select
           aria-label="Filter by priority"
           onChange={(event) =>
@@ -275,8 +361,8 @@ function TasksPage() {
           }}
           onUndo={(task) => handleTaskStatus(task, false)}
           tasks={tasks}
-          today={getDateOnlyInTimezone(new Date(), user?.timezone || 'UTC')}
-          workingId={workingTaskId}
+          today={getDateOnlyInTimezone(new Date(), user?.timezone)}
+          workingIds={workingTaskIds}
         />
       )}
 
@@ -313,7 +399,7 @@ function TasksPage() {
         open={Boolean(deleteTarget)}
         title="Delete task?"
       />
-    </TaskPilotLayout>
+    </>
   )
 }
 

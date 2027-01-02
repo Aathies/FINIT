@@ -356,6 +356,166 @@ test('AI plan route persists tasks and returns the same tasks for an idempotent 
   )
 })
 
+test('custom task generation retries wrong counts and preserves requested positions across providers', async () => {
+  let geminiCalls = 0
+  let cloudflareCalls = 0
+  await withAiServer(
+    async (context) => {
+      geminiCalls += 1
+      if (geminiCalls === 1) {
+        return {
+          tasks: [
+            {
+              title: 'Only one task',
+              description: 'This first attempt is intentionally incomplete.',
+              date: context.currentDate,
+              priority: 'medium',
+            },
+          ],
+        }
+      }
+      assert.equal(context.correction.includes('exactly 2'), true)
+      return {
+        tasks: [
+          {
+            title: 'Prepare the release',
+            description: 'Complete the remaining release preparation.',
+            date: context.currentDate,
+            priority: 'high',
+          },
+          {
+            title: 'Gemini launch',
+            description: 'Publish the completed release.',
+            date: addUtcDays(context.currentDate, 1),
+            priority: 'medium',
+          },
+        ],
+      }
+    },
+    async ({ goalId, request, tasks, today }) => {
+      const instructions = 'Task 2 should be Gemini launch.'
+      const geminiResponse = await request({
+        body: { goalId: String(goalId), taskCount: 2, instructions },
+      })
+      const geminiBody = await geminiResponse.json()
+      assert.equal(geminiResponse.status, 201)
+      assert.equal(geminiBody.tasks.length, 2)
+      assert.equal(geminiBody.tasks[1].title, 'Gemini launch')
+      assert.equal(geminiCalls, 2)
+
+      const fastResponse = await request({
+        body: {
+          goalId: String(goalId),
+          taskCount: 2,
+          instructions: 'Task 2 should be Fast launch.',
+        },
+        path: '/generate-plan/fast',
+      })
+      const fastBody = await fastResponse.json()
+      assert.equal(fastResponse.status, 201)
+      assert.equal(fastBody.tasks.length, 2)
+      assert.equal(fastBody.tasks[1].title, 'Fast launch')
+      assert.equal(cloudflareCalls, 2)
+      assert.equal(tasks.size, 4)
+      assert.equal(geminiBody.tasks[0].dueDate, today)
+    },
+    async (context) => {
+      cloudflareCalls += 1
+      if (cloudflareCalls === 1) {
+        return {
+          tasks: Array.from({ length: 26 }, (_, index) => ({
+            title: `Fast task ${index + 1}`,
+            date: context.currentDate,
+          })),
+        }
+      }
+      assert.equal(context.correction.includes('exactly 2'), true)
+      return {
+        tasks: [
+          { title: 'Prepare Fast release', date: context.currentDate },
+          { title: 'Fast launch', date: addUtcDays(context.currentDate, 1) },
+        ],
+      }
+    },
+  )
+})
+
+test('a repeated AI position mismatch is rejected without saving an incomplete plan', async () => {
+  let generatorCalls = 0
+  await withAiServer(
+    async ({ currentDate }) => {
+      generatorCalls += 1
+      return {
+        tasks: [
+          {
+            title: 'First step',
+            description: 'Prepare the first step.',
+            date: currentDate,
+            priority: 'medium',
+          },
+          {
+            title: 'Wrong position',
+            description: 'This does not match the requested title.',
+            date: addUtcDays(currentDate, 1),
+            priority: 'medium',
+          },
+        ],
+      }
+    },
+    async ({ goalId, request, tasks }) => {
+      const response = await request({
+        body: {
+          goalId: String(goalId),
+          taskCount: 2,
+          instructions: 'Task 2 should be Publish release.',
+        },
+      })
+      const body = await response.json()
+      assert.equal(response.status, 502)
+      assert.equal(body.code, 'AI_PLAN_CONSTRAINTS_UNMET')
+      assert.equal(generatorCalls, 2)
+      assert.equal(tasks.size, 0)
+    },
+  )
+})
+
+test('Gemini and Cloudflare share the productivity-only intent guard', async () => {
+  let plannerCalls = 0
+  await withAiServer(
+    async () => {
+      plannerCalls += 1
+      return { tasks: [] }
+    },
+    async ({ goalId, request }) => {
+      for (const path of ['/generate-plan', '/generate-plan/fast']) {
+        const response = await request({
+          body: { goalId: String(goalId), instructions: 'What is the time?' },
+          path,
+        })
+        const body = await response.json()
+        assert.equal(response.status, 400)
+        assert.equal(body.code, 'UNSUPPORTED_AI_INTENT')
+        assert.equal(
+          body.message,
+          "I'm your FINIT productivity assistant. I can help create, organize, update and reschedule your tasks and goals. This question is outside my planning capabilities.",
+        )
+      }
+      const productivityRequest = await request({
+        body: {
+          goalId: String(goalId),
+          instructions: 'Create a task to learn time zones.',
+        },
+      })
+      assert.equal(productivityRequest.status, 502)
+      assert.equal(plannerCalls, 1)
+    },
+    async () => {
+      plannerCalls += 1
+      return { tasks: [] }
+    },
+  )
+})
+
 test('AI plan route safely reports missing configuration and database save failures', async () => {
   let configured = false
   await withAiServer(

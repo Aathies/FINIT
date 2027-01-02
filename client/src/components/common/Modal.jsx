@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { modalOverlay, modalPanel } from '../../utils/motion.js'
 import Button from './Button.jsx'
@@ -7,8 +7,11 @@ import Button from './Button.jsx'
 function Modal({ children, description, footer, onClose, open, title }) {
   const dialogRef = useRef(null)
   const closeButtonRef = useRef(null)
+  const onCloseRef = useRef(onClose)
   const titleId = useId()
   const descriptionId = useId()
+  const shouldReduceMotion = useReducedMotion()
+  onCloseRef.current = onClose
 
   useEffect(() => {
     if (!open) {
@@ -21,7 +24,7 @@ function Modal({ children, description, footer, onClose, open, title }) {
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        onCloseRef.current()
         return
       }
 
@@ -56,7 +59,7 @@ function Modal({ children, description, footer, onClose, open, title }) {
         previouslyFocused.focus()
       }
     }
-  }, [onClose, open])
+  }, [open])
 
   return (
     <AnimatePresence>
@@ -64,27 +67,27 @@ function Modal({ children, description, footer, onClose, open, title }) {
         <motion.div
           animate="visible"
           className="modal-backdrop"
-          exit="exit"
-          initial="hidden"
+          exit={shouldReduceMotion ? undefined : 'exit'}
+          initial={shouldReduceMotion ? false : 'hidden'}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               onClose()
             }
           }}
-          variants={modalOverlay}
+          variants={shouldReduceMotion ? undefined : modalOverlay}
         >
           <motion.section
             aria-describedby={description ? descriptionId : undefined}
             aria-labelledby={titleId}
             aria-modal="true"
             className="modal"
-            initial="hidden"
+            initial={shouldReduceMotion ? false : 'hidden'}
             animate="visible"
-            exit="exit"
+            exit={shouldReduceMotion ? undefined : 'exit'}
             ref={dialogRef}
             role="dialog"
             tabIndex={-1}
-            variants={modalPanel}
+            variants={shouldReduceMotion ? undefined : modalPanel}
           >
             <header className="modal__header">
               <div>

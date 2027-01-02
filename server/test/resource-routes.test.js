@@ -10,6 +10,7 @@ import { errorHandler } from '../middleware/errorHandler.js'
 import { createGoalsRouter } from '../routes/goals.js'
 import { createTasksRouter } from '../routes/tasks.js'
 import Goal from '../models/Goal.js'
+import IndividualTaskReminderDelivery from '../models/IndividualTaskReminderDelivery.js'
 import Task from '../models/Task.js'
 import User from '../models/User.js'
 
@@ -24,12 +25,17 @@ test('goal and task schemas define ownership, date-only fields, and lifecycle de
   assert.equal(Goal.schema.path('startDate').instance, 'String')
   assert.equal(Goal.schema.path('targetDate').instance, 'String')
   assert.equal(Task.schema.path('dueDate').instance, 'String')
+  assert.equal(Task.schema.path('reminderTime').instance, 'String')
+  assert.equal(Task.schema.path('reminderTime').defaultValue, null)
   assert.equal(Task.schema.path('completedAt').instance, 'Date')
 })
 
 function query(resolve) {
   return {
     sort() {
+      return this
+    },
+    select() {
       return this
     },
     lean() {
@@ -99,23 +105,37 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
   ])
   const goals = new Map()
   const tasks = new Map()
+  const individualDeliveries = new Map()
+  let transactionsUnsupported = false
   const originals = {
     goalCreate: Goal.create,
+    goalDeleteOne: Goal.deleteOne,
     goalExists: Goal.exists,
     goalFind: Goal.find,
     goalFindOne: Goal.findOne,
     taskAggregate: Task.aggregate,
     taskCreate: Task.create,
+    taskDeleteMany: Task.deleteMany,
     taskExists: Task.exists,
     taskFind: Task.find,
     taskFindOne: Task.findOne,
+    individualDeliveryDeleteMany: IndividualTaskReminderDelivery.deleteMany,
     userFindById: User.findById,
+    startSession: mongoose.startSession,
   }
 
   Goal.create = async (values) => {
     const goal = createDocument(Goal, values, goals)
     await goal.validate()
     return goal
+  }
+  Goal.deleteOne = async (filter) => {
+    const goal = [...goals.values()].find((item) => matches(item, filter))
+    if (!goal) {
+      return { deletedCount: 0 }
+    }
+    goals.delete(String(goal._id))
+    return { deletedCount: 1 }
   }
   Goal.exists = async (filter) =>
     [...goals.values()].some((goal) => matches(goal, filter))
@@ -130,6 +150,26 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
     const task = createDocument(Task, values, tasks)
     await task.validate()
     return task
+  }
+  Task.deleteMany = async (filter) => {
+    let deletedCount = 0
+    for (const task of [...tasks.values()]) {
+      if (matches(task, filter)) {
+        tasks.delete(String(task._id))
+        deletedCount += 1
+      }
+    }
+    return { deletedCount }
+  }
+  IndividualTaskReminderDelivery.deleteMany = async (filter) => {
+    let deletedCount = 0
+    for (const delivery of [...individualDeliveries.values()]) {
+      if (matches(delivery, filter)) {
+        individualDeliveries.delete(String(delivery._id))
+        deletedCount += 1
+      }
+    }
+    return { deletedCount }
   }
   Task.find = (filter) =>
     query(() => [...tasks.values()].filter((task) => matches(task, filter)))
@@ -173,6 +213,21 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
       }
     },
   })
+  mongoose.startSession = async () => {
+    if (transactionsUnsupported) {
+      const error = new Error(
+        'Transaction numbers are only allowed on a replica set member or mongos',
+      )
+      error.code = 20
+      throw error
+    }
+    return {
+      async withTransaction(callback) {
+        return callback()
+      },
+      async endSession() {},
+    }
+  }
 
   const app = express()
   app.use(express.json())
@@ -300,6 +355,28 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
       body: { title: 'Bad date', dueDate: '2026-02-30' },
     })
     assert.equal(invalidTaskDate.status, 400)
+    const invalidTaskReminderTime = await request('/tasks', {
+      method: 'POST',
+      body: {
+        title: 'Bad reminder time',
+        dueDate: '2026-04-10',
+        reminderTime: '24:00',
+      },
+    })
+    assert.equal(invalidTaskReminderTime.status, 400)
+    assert.equal(
+      (await invalidTaskReminderTime.json()).code,
+      'INVALID_REMINDER_TIME',
+    )
+    const reminderWithoutDueDate = await request('/tasks', {
+      method: 'POST',
+      body: { title: 'Reminder without a date', reminderTime: '08:00' },
+    })
+    assert.equal(reminderWithoutDueDate.status, 400)
+    assert.equal(
+      (await reminderWithoutDueDate.json()).code,
+      'REMINDER_REQUIRES_DUE_DATE',
+    )
     const taskOwnerFieldRejected = await request('/tasks', {
       method: 'POST',
       body: { title: 'No mass assignment', owner: String(otherOwnerId) },
@@ -324,19 +401,21 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
       body: {
         title: 'Mix a small palette',
         dueDate: '2026-04-10',
+        reminderTime: '22:30',
         priority: 'high',
         goalId: createdGoal.id,
       },
     })
     assert.equal(firstTaskResponse.status, 201)
     const firstTask = (await firstTaskResponse.json()).task
+    assert.equal(firstTask.reminderTime, '22:30')
     const taskDetails = await request(`/tasks/${firstTask.id}`)
-    assert.equal((await taskDetails.json()).task.id, firstTask.id)
+    assert.equal((await taskDetails.json()).task.reminderTime, '22:30')
     const secondTaskResponse = await request('/tasks', {
       method: 'POST',
       body: {
         title: 'Paint a study',
-        dueDate: '2026-04-12',
+        dueDate: '2999-01-01',
         priority: 'medium',
         goalId: createdGoal.id,
       },
@@ -361,6 +440,16 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
     assert.equal(details.goal.totalTaskCount, 2)
     assert.equal(details.goal.progress, 0)
     assert.equal(details.tasks.length, 2)
+    assert.equal(
+      details.tasks.find((task) => task.id === firstTask.id).reminderTime,
+      '22:30',
+    )
+
+    const preservedReminder = await request(`/tasks/${firstTask.id}`, {
+      method: 'PUT',
+      body: { title: 'Palette study' },
+    })
+    assert.equal((await preservedReminder.json()).task.reminderTime, '22:30')
 
     const completedResponse = await request(`/tasks/${firstTask.id}/complete`, {
       method: 'PATCH',
@@ -369,9 +458,13 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
     const completedTask = (await completedResponse.json()).task
     assert.equal(completedResponse.status, 200)
     assert.equal(completedTask.status, 'completed')
+    assert.equal(completedTask.reminderTime, '22:30')
     assert.ok(completedTask.completedAt)
     const progressAfterComplete = await request(`/goals/${createdGoal.id}`)
-    assert.equal((await progressAfterComplete.json()).goal.progress, 50)
+    const completedGoal = (await progressAfterComplete.json()).goal
+    assert.equal(completedGoal.progress, 50)
+    assert.equal(completedGoal.totalTaskCount, 2)
+    assert.equal(completedGoal.status, 'active')
 
     const undoneResponse = await request(`/tasks/${firstTask.id}/undo`, {
       method: 'PATCH',
@@ -380,6 +473,8 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
     const undoneTask = (await undoneResponse.json()).task
     assert.equal(undoneTask.status, 'pending')
     assert.equal(undoneTask.completedAt, null)
+    const progressAfterUndo = await request(`/goals/${createdGoal.id}`)
+    assert.equal((await progressAfterUndo.json()).goal.progress, 0)
     await request(`/tasks/${firstTask.id}/complete`, {
       method: 'PATCH',
       body: {},
@@ -391,6 +486,7 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
         title: 'Updated study',
         priority: 'low',
         goalId: null,
+        reminderTime: '18:00',
       },
     })
     const updatedTask = (await taskEdit.json()).task
@@ -398,6 +494,17 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
     assert.equal(updatedTask.title, 'Updated study')
     assert.equal(updatedTask.priority, 'low')
     assert.equal(updatedTask.goalId, null)
+    assert.equal(updatedTask.reminderTime, '18:00')
+    const dateClearedWithReminder = await request(`/tasks/${secondTask.id}`, {
+      method: 'PUT',
+      body: { dueDate: null },
+    })
+    assert.equal(dateClearedWithReminder.status, 400)
+    const reminderRemoved = await request(`/tasks/${secondTask.id}`, {
+      method: 'PUT',
+      body: { dueDate: null, reminderTime: null },
+    })
+    assert.equal((await reminderRemoved.json()).task.reminderTime, null)
 
     const filteredTasks = await request('/tasks?status=completed&priority=high')
     const filteredBody = await filteredTasks.json()
@@ -417,47 +524,92 @@ test('goal and task routes validate input, enforce ownership, and calculate prog
     )
     const hiddenTaskResponse = await request(`/tasks/${hiddenTask._id}`)
     assert.equal(hiddenTaskResponse.status, 404)
+    const hiddenTaskCompletion = await request(
+      `/tasks/${hiddenTask._id}/complete`,
+      { method: 'PATCH', body: {} },
+    )
+    assert.equal(hiddenTaskCompletion.status, 404)
     const hiddenTaskEdit = await request(`/tasks/${hiddenTask._id}`, {
       method: 'PUT',
       body: { title: 'Take over task' },
     })
     assert.equal(hiddenTaskEdit.status, 404)
 
-    const goalDeleteWithTask = await request(`/goals/${createdGoal.id}`, {
+    const linkedTaskResponse = await request('/tasks', {
+      method: 'POST',
+      body: {
+        title: 'Task deleted with its goal',
+        goalId: createdGoal.id,
+        dueDate: '2026-05-10',
+        reminderTime: '08:30',
+      },
+    })
+    const linkedTask = (await linkedTaskResponse.json()).task
+    individualDeliveries.set('linked-reminder', {
+      _id: 'linked-reminder',
+      userId: ownerId,
+      taskId: new mongoose.Types.ObjectId(linkedTask.id),
+    })
+    const emptyOwnedGoal = createDocument(
+      Goal,
+      { owner: ownerId, title: 'Empty goal' },
+      goals,
+    )
+    const emptyGoalDelete = await request(`/goals/${emptyOwnedGoal._id}`, {
       method: 'DELETE',
       body: {},
     })
-    assert.equal(goalDeleteWithTask.status, 409)
-    const deleteFirstTask = await request(`/tasks/${firstTask.id}`, {
-      method: 'DELETE',
-      body: {},
-    })
-    assert.equal(deleteFirstTask.status, 200)
-    const progressAfterDelete = await request(`/goals/${createdGoal.id}`)
-    assert.equal((await progressAfterDelete.json()).goal.totalTaskCount, 0)
-    const deleteSecondTask = await request(`/tasks/${secondTask.id}`, {
-      method: 'DELETE',
-      body: {},
-    })
-    assert.equal(deleteSecondTask.status, 200)
-    assert.equal((await request(`/tasks/${secondTask.id}`)).status, 404)
+    assert.equal(emptyGoalDelete.status, 200)
+
+    transactionsUnsupported = true
     const deleteGoalResponse = await request(`/goals/${createdGoal.id}`, {
       method: 'DELETE',
       body: {},
     })
     assert.equal(deleteGoalResponse.status, 200)
+    const deletionSummary = await deleteGoalResponse.json()
+    assert.equal(deletionSummary.success, true)
+    assert.equal(deletionSummary.deletedGoalId, createdGoal.id)
+    assert.equal(deletionSummary.deletedTaskCount, 2)
+    assert.equal(deletionSummary.deletedReminderDeliveryCount, 1)
+    assert.equal(tasks.has(String(linkedTask.id)), false)
+    assert.equal(individualDeliveries.size, 0)
     assert.equal((await request(`/goals/${createdGoal.id}`)).status, 404)
+    assert.equal((await request(`/tasks/${firstTask.id}`)).status, 404)
+
+    const otherGoalDelete = await request(`/goals/${otherGoal._id}`, {
+      method: 'DELETE',
+      body: {},
+    })
+    assert.equal(otherGoalDelete.status, 404)
   } finally {
     Goal.create = originals.goalCreate
+    if (originals.goalDeleteOne === undefined) {
+      delete Goal.deleteOne
+    } else {
+      Goal.deleteOne = originals.goalDeleteOne
+    }
     Goal.exists = originals.goalExists
     Goal.find = originals.goalFind
     Goal.findOne = originals.goalFindOne
     Task.aggregate = originals.taskAggregate
     Task.create = originals.taskCreate
+    if (originals.taskDeleteMany === undefined) {
+      delete Task.deleteMany
+    } else {
+      Task.deleteMany = originals.taskDeleteMany
+    }
     Task.exists = originals.taskExists
     Task.find = originals.taskFind
     Task.findOne = originals.taskFindOne
+    if (originals.individualDeliveryDeleteMany === undefined) {
+      delete IndividualTaskReminderDelivery.deleteMany
+    } else {
+      IndividualTaskReminderDelivery.deleteMany =
+        originals.individualDeliveryDeleteMany
+    }
     User.findById = originals.userFindById
+    mongoose.startSession = originals.startSession
     await new Promise((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()))
     })

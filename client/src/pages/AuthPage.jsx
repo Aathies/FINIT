@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { ArrowRight, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.jsx'
+import BrandLockup from '../components/common/BrandLockup.jsx'
 import Button from '../components/common/Button.jsx'
 import Card from '../components/common/Card.jsx'
 import { Input } from '../components/common/FormControls.jsx'
@@ -35,6 +36,19 @@ function AuthPage({ mode }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const previousMode = useRef(mode)
+  const [isChangingMode, setIsChangingMode] = useState(false)
+
+  useEffect(() => {
+    if (previousMode.current === mode) {
+      return undefined
+    }
+
+    previousMode.current = mode
+    setIsChangingMode(true)
+    const timeoutId = window.setTimeout(() => setIsChangingMode(false), 240)
+    return () => window.clearTimeout(timeoutId)
+  }, [mode])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -61,90 +75,97 @@ function AuthPage({ mode }) {
   }
 
   return (
-    <PageContainer as="main" className="auth-page">
+    <PageContainer as="main" className="auth-page auth-page--pattern">
       <div className="auth-page__inner">
-        <Link aria-label="TaskPilot home" className="auth-brand" to="/">
-          <span aria-hidden="true" className="auth-brand__mark">
-            <Sparkles />
-          </span>
-          <span>
-            <strong>taskpilot</strong>
-            <small>by FINIT</small>
-          </span>
-        </Link>
+        <BrandLockup
+          ariaLabel="FINIT home"
+          className="auth-brand"
+          markClassName="auth-brand__mark"
+          textClassName="auth-brand__wordmark"
+          to="/"
+        />
 
         <Card className="auth-card" variant="elevated">
-          <div className="auth-card__intro">
-            <p className="section-heading__eyebrow">
-              FINIT / TASKPILOT ACCOUNT
-            </p>
-            <h1>{isSignup ? 'Create your account' : 'Welcome back'}</h1>
-            <p>
-              {isSignup
-                ? 'Start turning the goals that matter into manageable next steps.'
-                : 'Sign in to continue with your goals and plans.'}
-            </p>
-          </div>
+          <div
+            className={`auth-card__content${isChangingMode ? ' auth-card__content--transition' : ''}`}
+            key={mode}
+          >
+              <div className="auth-card__intro">
+                <p className="section-heading__eyebrow">
+                  FINIT ACCOUNT
+                </p>
+                <h1>{isSignup ? 'Create your account' : 'Welcome back'}</h1>
+                <p>
+                  {isSignup
+                    ? 'Start turning the goals that matter into manageable next steps.'
+                    : 'Sign in to continue with your goals and plans.'}
+                </p>
+              </div>
 
-          <form className="auth-form" onSubmit={handleSubmit}>
-            {isSignup && (
-              <Input
-                autoComplete="name"
-                id="signup-name"
-                label="Name"
-                maxLength={80}
-                onChange={(event) => setName(event.target.value)}
-                required
-                value={name}
-              />
-            )}
-            <Input
-              autoComplete="email"
-              id={`${mode}-email`}
-              label="Email address"
-              maxLength={254}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              type="email"
-              value={email}
-            />
-            <Input
-              autoComplete={isSignup ? 'new-password' : 'current-password'}
-              helperText={
-                isSignup ? 'Use at least 8 characters.' : undefined
-              }
-              id={`${mode}-password`}
-              label="Password"
-              maxLength={72}
-              minLength={isSignup ? 8 : undefined}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
-            {error && (
-              <p className="auth-error" role="alert">
-                {error}
+              <form className="auth-form" onSubmit={handleSubmit}>
+                {isSignup && (
+                  <Input
+                    autoComplete="name"
+                    id="signup-name"
+                    label="Name"
+                    maxLength={80}
+                    onChange={(event) => setName(event.target.value)}
+                    required
+                    value={name}
+                  />
+                )}
+                <Input
+                  autoComplete="email"
+                  id={`${mode}-email`}
+                  label="Email address"
+                  maxLength={254}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  type="email"
+                  value={email}
+                />
+                <Input
+                  autoComplete={isSignup ? 'new-password' : 'current-password'}
+                  helperText={isSignup ? 'Use at least 8 characters.' : undefined}
+                  id={`${mode}-password`}
+                  label="Password"
+                  maxLength={72}
+                  minLength={isSignup ? 8 : undefined}
+                  onChange={(event) => setPassword(event.target.value)}
+                  passwordToggle
+                  required
+                  type="password"
+                  value={password}
+                />
+                {!isSignup && (
+                  <Link className="auth-card__forgot" to="/forgot-password">
+                    Forgot password?
+                  </Link>
+                )}
+                {error && (
+                  <p className="auth-error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <Button
+                  className="auth-form__submit"
+                  disabled={isSubmitting}
+                  icon={<ArrowRight aria-hidden="true" />}
+                  iconPosition="end"
+                  loading={isSubmitting}
+                  type="submit"
+                >
+                  {isSignup ? 'Create account' : 'Sign in'}
+                </Button>
+              </form>
+
+              <p className="auth-card__switch">
+                {isSignup ? 'Already have an account?' : 'New to FINIT?'}{' '}
+                <Link to={isSignup ? '/login' : '/signup'}>
+                  {isSignup ? 'Sign in' : 'Create an account'}
+                </Link>
               </p>
-            )}
-            <Button
-              className="auth-form__submit"
-              disabled={isSubmitting}
-              icon={<ArrowRight aria-hidden="true" />}
-              iconPosition="end"
-              loading={isSubmitting}
-              type="submit"
-            >
-              {isSignup ? 'Create account' : 'Sign in'}
-            </Button>
-          </form>
-
-          <p className="auth-card__switch">
-            {isSignup ? 'Already have an account?' : 'New to TaskPilot?'}{' '}
-            <Link to={isSignup ? '/login' : '/signup'}>
-              {isSignup ? 'Sign in' : 'Create an account'}
-            </Link>
-          </p>
+          </div>
         </Card>
 
         <p className="auth-page__note">

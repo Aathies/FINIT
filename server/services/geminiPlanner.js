@@ -2,9 +2,10 @@ import { FunctionCallingConfigMode, GoogleGenAI } from '@google/genai'
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import { HttpError } from '../errors/HttpError.js'
+import { MAX_REQUESTED_TASKS } from '../validation/aiPlanning.js'
 
 export const GEMINI_MODEL = 'gemini-helium'
-export const MAX_GENERATED_TASKS = 25
+export const MAX_GENERATED_TASKS = MAX_REQUESTED_TASKS
 export const MAX_OUTPUT_TOKENS = 4096
 const MAX_ATTEMPTS = 2
 const RETRY_DELAY_MS = 500
@@ -339,6 +340,26 @@ function getTaskCountHint(planningStartDate, targetDate) {
   return Math.min(MAX_GENERATED_TASKS, Math.max(1, Math.ceil((days * 2) / 7)))
 }
 
+function createTasksTool(taskCount) {
+  if (taskCount === undefined) {
+    return CREATE_TASKS_TOOL
+  }
+  return {
+    ...CREATE_TASKS_TOOL,
+    parametersJsonSchema: {
+      ...CREATE_TASKS_TOOL.parametersJsonSchema,
+      properties: {
+        ...CREATE_TASKS_TOOL.parametersJsonSchema.properties,
+        tasks: {
+          ...CREATE_TASKS_TOOL.parametersJsonSchema.properties.tasks,
+          minItems: taskCount,
+          maxItems: taskCount,
+        },
+      },
+    },
+  }
+}
+
 export function createGeminiPlanner({
   apiKeyProvider = () => process.env.GEMINI_API_KEY,
   clientFactory = createGeminiClient,
@@ -353,6 +374,10 @@ export function createGeminiPlanner({
     planningStartDate = currentDate,
     timezone = 'UTC',
     existingTasks,
+    taskCount,
+    positionedTasks,
+    instructions,
+    correction,
   }) {
     const apiKey = apiKeyProvider()?.trim()
     if (!apiKey) {
@@ -386,14 +411,32 @@ export function createGeminiPlanner({
         timezone,
         taskCountHint,
         existingTasks,
+        ...(taskCount === undefined ? {} : { taskCount }),
+        ...(positionedTasks?.length ? { positionedTasks } : {}),
+        ...(instructions ? { instructions } : {}),
       })
-      const systemInstruction = `Create a concise, practical, chronological task plan. Use specific actionable steps, concise descriptions, appropriate priorities, and the full goal date range without duplicating existing work. Never schedule before the planning start date or after the target date. Aim for about ${taskCountHint} tasks when useful, fewer for simpler goals, and do not add filler. Call create_tasks exactly once.`
+      const countInstruction =
+        taskCount === undefined
+          ? `Aim for about ${taskCountHint} tasks when useful, fewer for simpler goals, and do not add filler.`
+          : `Return exactly ${taskCount} tasks, with no more or fewer.`
+      const positionInstruction = positionedTasks?.length
+        ? `Place these exact titles at these 1-based positions in the chronologically ordered task list: ${JSON.stringify(positionedTasks)}.`
+        : ''
+      const correctionInstruction = correction
+        ? `The previous attempt failed validation: ${correction} Correct that failure in this attempt.`
+        : ''
+      const systemInstruction = `Create a concise, practical, chronological task plan. Use specific actionable steps, concise descriptions, appropriate priorities, and the full goal date range without duplicating existing work. Never schedule before the planning start date or after the target date. ${countInstruction} ${positionInstruction} Follow the user's additional instructions for unspecified task positions. ${correctionInstruction} Call create_tasks exactly once.`
       sensitiveValues = [
         apiKey,
         contents,
         goal.title,
         goal.description,
         timezone,
+        instructions,
+        correction,
+        ...(Array.isArray(positionedTasks)
+          ? positionedTasks.flatMap((task) => Object.values(task))
+          : []),
         ...(Array.isArray(existingTasks)
           ? existingTasks.flatMap((task) => Object.values(task))
           : []),
@@ -412,7 +455,7 @@ export function createGeminiPlanner({
               automaticContinuation: false,
               maxOutputTokens: MAX_OUTPUT_TOKENS,
               thinkingConfig: { thinkingLevel: 'minimal' },
-              tools: [{ functionDeclarations: [CREATE_TASKS_TOOL] }],
+              tools: [{ functionDeclarations: [createTasksTool(taskCount)] }],
               toolConfig: {
                 functionCallingConfig: {
                   mode: FunctionCallingConfigMode.ANY,

@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '../../utils/cn.js'
 
 function ProgressBar({
@@ -13,6 +13,7 @@ function ProgressBar({
   const safeMax = Number.isFinite(max) && max > 0 ? max : 100
   const safeValue = Number.isFinite(value) ? Math.min(Math.max(value, 0), safeMax) : 0
   const percent = Math.round((safeValue / safeMax) * 100)
+  const shouldReduceMotion = useReducedMotion()
 
   return (
     <div className={cn('progress', `progress--${variant}`, `progress--${size}`, className)}>
@@ -34,7 +35,10 @@ function ProgressBar({
           className="progress__fill"
           initial={false}
           animate={{ width: `${percent}%` }}
-          transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.45,
+            ease: [0.2, 0.8, 0.2, 1],
+          }}
         />
       </div>
     </div>

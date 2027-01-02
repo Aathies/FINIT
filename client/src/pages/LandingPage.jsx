@@ -1,10 +1,4 @@
-import { useState } from 'react'
-import {
-  motion,
-  useMotionValue,
-  useSpring,
-  useTransform,
-} from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowRight,
@@ -14,7 +8,6 @@ import {
   CheckCircle2,
   Clock3,
   ListChecks,
-  Mail,
   Menu,
   ShieldCheck,
   Sparkles,
@@ -23,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import BrandLockup from '../components/common/BrandLockup.jsx'
 import './LandingPage.css'
 
 const PRESETS = [
@@ -61,57 +55,57 @@ const PRESETS = [
 const FEATURE_CARDS = [
   {
     eyebrow: '01 / PLAN',
-    title: 'Turn a goal into a clear next step.',
+    title: 'Turn a goal into a practical plan.',
     description:
-      'The planned Gemini workflow returns structured task titles and dates for you to review.',
+      'Use AI to build a practical schedule around the goal you actually have.',
     icon: Sparkles,
     className: 'feature-card--plan',
     badge: 'CORE FEATURE',
   },
   {
-    eyebrow: '02 / FOCUS',
-    title: 'See your tasks by day.',
+    eyebrow: '02 / CUSTOMIZE',
+    title: 'Make the plan yours.',
     description:
-      'Work from a date-based list, check off completed tasks, and edit or remove them as plans change.',
+      'Set an exact task count, name important steps, and keep them in the positions you choose.',
     icon: ListChecks,
     className: 'feature-card--tasks',
     badge: 'CORE FEATURE',
   },
   {
-    eyebrow: '03 / PROGRESS',
-    title: 'Know how far you have come.',
+    eyebrow: '03 / ADJUST',
+    title: 'Review changes before they happen.',
     description:
-      'Each goal gets a progress bar based on its completed tasks—not a made-up dashboard number.',
+      'Preview task updates, removals, additions, and reschedules. Nothing changes until you approve it.',
     icon: TrendingUp,
     className: 'feature-card--progress',
     badge: 'CORE FEATURE',
   },
   {
-    eyebrow: '04 / REMEMBER',
-    title: 'A gentle nudge on due days.',
+    eyebrow: '04 / RECOVER',
+    title: 'Get back on track without guilt.',
     description:
-      'The planned daily reminder uses node-cron and Nodemailer to email tasks due that day.',
-    icon: Mail,
+      'See overdue work in context and reschedule or complete it without losing goal progress.',
+    icon: Clock3,
     className: 'feature-card--reminders',
-    badge: 'CORE FEATURE',
+    badge: 'PRODUCTIVITY',
   },
   {
-    eyebrow: 'BONUS / REPLAN',
-    title: 'Adjust the plan, together.',
+    eyebrow: '05 / PROGRESS',
+    title: 'See progress across every task.',
     description:
-      'AI re-planning is a planned bonus. You review proposed changes; saved tasks are never silently moved.',
+      'Goal progress includes completed tasks regardless of their due dates—even when a goal is overdue.',
     icon: BrainCircuit,
     className: 'feature-card--replan',
-    badge: 'PLANNED BONUS',
+    badge: 'ALWAYS CURRENT',
   },
   {
-    eyebrow: 'BONUS / EXPORT',
-    title: 'Take your schedule with you.',
+    eyebrow: '06 / FOCUS',
+    title: 'Keep today’s next step in view.',
     description:
-      'Calendar export is a planned .ics download. No calendar provider is connected in this preview.',
+      'A clear dashboard brings goals, due-today work, upcoming tasks, and overdue recovery together.',
     icon: CalendarDays,
     className: 'feature-card--calendar',
-    badge: 'PLANNED BONUS',
+    badge: 'ONE WORKSPACE',
   },
 ]
 
@@ -165,24 +159,29 @@ function createCustomTasks(goal) {
 }
 
 function NeuralVortex() {
-  const pointerX = useMotionValue(0)
-  const pointerY = useMotionValue(0)
-  const springX = useSpring(pointerX, { stiffness: 90, damping: 22 })
-  const springY = useSpring(pointerY, { stiffness: 90, damping: 22 })
-  const rotateX = useTransform(springY, [-1, 1], [7, -7])
-  const rotateY = useTransform(springX, [-1, 1], [-9, 9])
+  const vortexRef = useRef(null)
 
   function handlePointerMove(event) {
-    if (event.pointerType === 'touch') return
+    if (
+      event.pointerType === 'touch' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return
+    }
 
     const bounds = event.currentTarget.getBoundingClientRect()
-    pointerX.set(((event.clientX - bounds.left) / bounds.width - 0.5) * 2)
-    pointerY.set(((event.clientY - bounds.top) / bounds.height - 0.5) * 2)
+    if (!bounds.width || !bounds.height) {
+      return
+    }
+    const pointerX = ((event.clientX - bounds.left) / bounds.width - 0.5) * 2
+    const pointerY = ((event.clientY - bounds.top) / bounds.height - 0.5) * 2
+    vortexRef.current?.style.setProperty('--vortex-rotate-x', `${-7 * pointerY}deg`)
+    vortexRef.current?.style.setProperty('--vortex-rotate-y', `${9 * pointerX}deg`)
   }
 
   function resetPointer() {
-    pointerX.set(0)
-    pointerY.set(0)
+    vortexRef.current?.style.setProperty('--vortex-rotate-x', '0deg')
+    vortexRef.current?.style.setProperty('--vortex-rotate-y', '0deg')
   }
 
   return (
@@ -194,9 +193,42 @@ function NeuralVortex() {
       role="img"
     >
       <div aria-hidden="true" className="vortex-stage__glow" />
-      <motion.div
+      <svg
+        aria-hidden="true"
+        className="vortex-network"
+        focusable="false"
+        viewBox="0 0 600 600"
+      >
+        <defs>
+          <linearGradient id="vortex-line" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stopColor="#8580ff" stopOpacity=".08" />
+            <stop offset=".5" stopColor="#a6a2ff" stopOpacity=".48" />
+            <stop offset="1" stopColor="#77c9f2" stopOpacity=".12" />
+          </linearGradient>
+        </defs>
+        <g className="vortex-network__links" fill="none" stroke="url(#vortex-line)">
+          <path d="M92 187 177 112 259 160 367 99 480 179 415 270 510 360 402 438 300 490 191 410 87 350 177 270 92 187Z" />
+          <path d="m177 112 0 158 82-110 106-61-4 171 119-91M87 350l90-80 125 220 100-52-102-168-123 60 15 140M259 160l143 110 108 90M177 270l190-171" />
+          <path d="m92 187 167 273 143-190-225 0 303 90M191 410l211-140 78-91" />
+        </g>
+        <g className="vortex-network__nodes">
+          <circle cx="92" cy="187" r="4" />
+          <circle cx="177" cy="112" r="3" />
+          <circle cx="259" cy="160" r="5" />
+          <circle cx="367" cy="99" r="3" />
+          <circle cx="480" cy="179" r="4" />
+          <circle cx="177" cy="270" r="4" />
+          <circle cx="415" cy="270" r="5" />
+          <circle cx="87" cy="350" r="3" />
+          <circle cx="191" cy="410" r="4" />
+          <circle cx="402" cy="438" r="3" />
+          <circle cx="510" cy="360" r="4" />
+          <circle cx="300" cy="490" r="3" />
+        </g>
+      </svg>
+      <div
         className="vortex"
-        style={{ rotateX, rotateY }}
+        ref={vortexRef}
       >
         <div className="vortex__orbit vortex__orbit--outer">
           <span className="vortex__node vortex__node--mint" />
@@ -214,7 +246,7 @@ function NeuralVortex() {
         <span className="vortex__trace vortex__trace--one" />
         <span className="vortex__trace vortex__trace--two" />
         <span className="vortex__trace vortex__trace--three" />
-      </motion.div>
+      </div>
       <div aria-hidden="true" className="vortex-label vortex-label--top">
         <span className="vortex-label__dot" />
         GOAL IN
@@ -232,49 +264,100 @@ function NeuralVortex() {
 
 function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [activeSection, setActiveSection] = useState(() => window.location.hash)
+  const menuToggleRef = useRef(null)
   const closeMenu = () => setMenuOpen(false)
+
+  useEffect(() => {
+    function updateActiveSection() {
+      setActiveSection(window.location.hash)
+    }
+
+    window.addEventListener('hashchange', updateActiveSection)
+    return () => window.removeEventListener('hashchange', updateActiveSection)
+  }, [])
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return undefined
+    }
+
+    function closeMenuOnEscape(event) {
+      if (event.key === 'Escape') {
+        closeMenu()
+        menuToggleRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('keydown', closeMenuOnEscape)
+    return () => document.removeEventListener('keydown', closeMenuOnEscape)
+  }, [menuOpen])
 
   return (
     <header className="site-header">
-      <div className="site-header__inner">
-        <Link
-          aria-label="TaskPilot home"
+      <div className="site-header__inner glass-navbar-surface">
+        <BrandLockup
+          ariaLabel="FINIT home"
           className="site-brand"
+          markClassName="site-brand__mark"
           onClick={closeMenu}
+          textClassName="site-brand__wordmark"
           to="/"
-        >
-          <span aria-hidden="true" className="site-brand__mark">
-            <Sparkles />
-          </span>
-          <span className="site-brand__wordmark">
-            <strong>taskpilot</strong>
-            <span>by FINIT</span>
-          </span>
-        </Link>
+        />
 
         <button
           aria-controls="site-navigation"
           aria-expanded={menuOpen}
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-          className="site-menu-toggle"
+          className="site-menu-toggle glass-navbar-pill"
           onClick={() => setMenuOpen((isOpen) => !isOpen)}
+          ref={menuToggleRef}
           type="button"
         >
           {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>
 
         <div
-          className={`site-header__panel${menuOpen ? ' is-open' : ''}`}
+          className={`site-header__panel glass-navbar-dropdown${menuOpen ? ' is-open' : ''}`}
           id="site-navigation"
         >
-          <nav aria-label="Main navigation" className="site-nav">
-            <a href="#features" onClick={closeMenu}>
+          <nav
+            aria-label="Main navigation"
+            className="site-nav glass-navbar-pill"
+          >
+            <a
+              aria-current={activeSection === '#features' ? 'location' : undefined}
+              className={activeSection === '#features' ? 'is-active' : ''}
+              href="#features"
+              onClick={() => {
+                setActiveSection('#features')
+                closeMenu()
+              }}
+            >
               Features
             </a>
-            <a href="#how-it-works" onClick={closeMenu}>
+            <a
+              aria-current={
+                activeSection === '#how-it-works' ? 'location' : undefined
+              }
+              className={activeSection === '#how-it-works' ? 'is-active' : ''}
+              href="#how-it-works"
+              onClick={() => {
+                setActiveSection('#how-it-works')
+                closeMenu()
+              }}
+            >
               How it works
             </a>
-            <a href="#sandbox" onClick={closeMenu}>
+            <a
+              aria-current={activeSection === '#sandbox' ? 'location' : undefined}
+              className={activeSection === '#sandbox' ? 'is-active' : ''}
+              href="#sandbox"
+              onClick={() => {
+                setActiveSection('#sandbox')
+                closeMenu()
+              }}
+            >
               Try the sandbox
             </a>
           </nav>
@@ -497,18 +580,17 @@ function LandingPage() {
                 matters to you into a plan you can actually follow.
               </p>
               <div className="landing-hero__actions">
-                <a className="button button--primary button--lg" href="#sandbox">
-                  Try the goal sandbox
+                <Link className="button button--primary button--lg" to="/signup">
+                  Get started
                   <ArrowRight aria-hidden="true" />
-                </a>
-                <a className="landing-text-link" href="#how-it-works">
-                  See how it works
-                  <ArrowDownRight aria-hidden="true" />
-                </a>
+                </Link>
+                <Link className="landing-text-link" to="/login">
+                  Log in <ArrowRight aria-hidden="true" />
+                </Link>
               </div>
               <p className="landing-hero__note">
                 <ShieldCheck aria-hidden="true" />
-                A local preview—no account or external service connected.
+                Your goals stay yours. Sign in to plan and track your work.
               </p>
             </div>
             <NeuralVortex />
@@ -534,8 +616,7 @@ function LandingPage() {
                 <span>a plan that feels possible.</span>
               </h2>
               <p>
-                Thoughtful tools for the everyday work of making progress.
-                Core features first; helpful extras when you need them.
+                Planning, progress, and recovery in one focused workspace.
               </p>
             </div>
             <div className="feature-grid">
@@ -561,8 +642,8 @@ function LandingPage() {
               })}
             </div>
             <p className="feature-disclaimer">
-              Product integrations shown here are planned. This preview does
-              not connect to Gemini, email, a calendar provider, or a database.
+              The interactive sandbox below is a local demo; your account uses
+              the authenticated FINIT workspace.
             </p>
           </div>
         </section>
@@ -581,8 +662,8 @@ function LandingPage() {
                 <span>thing you care about.</span>
               </h2>
               <p>
-                Try the local sandbox. Pick a preset or write your own goal,
-                then check off a few sample steps.
+                Try the local sandbox without creating an account. Your sample
+                plan stays in this browser.
               </p>
             </div>
             <GoalSandbox />
@@ -608,14 +689,13 @@ function LandingPage() {
                 <span>You stay in control.</span>
               </h2>
               <p>
-                Here is the planned Gemini workflow for the real product. The
-                sandbox above is separate and uses local sample tasks.
+                Use AI to shape a plan, then keep control of what
+                gets saved and changed.
               </p>
               <div className="workflow-callout">
                 <BrainCircuit aria-hidden="true" />
                 <p>
-                  A structured function call—not an unreviewed block of
-                  generated text.
+                  Structured plans and reviewed changes—not silent edits.
                 </p>
               </div>
             </div>
@@ -623,9 +703,9 @@ function LandingPage() {
               <li className="workflow-step">
                 <span className="workflow-step__number">01</span>
                 <div>
-                  <h3>Share a goal and today&apos;s date</h3>
+                  <h3>Set a goal and your constraints</h3>
                   <p>
-                    The authenticated backend receives the goal and current date.
+                    Add a target date, task count, and position-specific steps.
                   </p>
                 </div>
                 <Target aria-hidden="true" />
@@ -633,10 +713,10 @@ function LandingPage() {
               <li className="workflow-step">
                 <span className="workflow-step__number">02</span>
                 <div>
-                  <h3>Gemini returns structured tasks</h3>
+                  <h3>Generate a plan</h3>
                   <p>
-                    The backend asks Gemini to call{' '}
-                    <code>create_tasks</code> with task titles and dates.
+                    Cloudflare AI returns a structured plan that is checked
+                    before any tasks are saved.
                   </p>
                 </div>
                 <Sparkles aria-hidden="true" />
@@ -644,10 +724,10 @@ function LandingPage() {
               <li className="workflow-step">
                 <span className="workflow-step__number">03</span>
                 <div>
-                  <h3>Validate, review, and refine</h3>
+                  <h3>Validate the complete plan</h3>
                   <p>
-                    The backend validates the arguments. You can review and edit
-                    the proposed plan before saving.
+                    Task counts, requested positions, dates, and ownership are
+                    checked before anything is saved.
                   </p>
                 </div>
                 <CheckCircle2 aria-hidden="true" />
@@ -655,10 +735,10 @@ function LandingPage() {
               <li className="workflow-step">
                 <span className="workflow-step__number">04</span>
                 <div>
-                  <h3>Save the approved plan</h3>
+                  <h3>Approve changes explicitly</h3>
                   <p>
-                    Approved tasks are stored in MongoDB and returned to the
-                    frontend to display.
+                    Custom task-change proposals show a preview and wait for
+                    your approval before applying.
                   </p>
                 </div>
                 <ListChecks aria-hidden="true" />
@@ -667,7 +747,7 @@ function LandingPage() {
           </div>
           <div aria-hidden="true" className="workflow-footnote">
             <Clock3 />
-            Planned integration · not connected in this preview
+            You remain in control at every step
           </div>
         </section>
 
@@ -682,20 +762,17 @@ function LandingPage() {
                 <span>your next step.</span>
               </h2>
               <p>
-                Try a sample plan now, or explore the account flow as it takes
-                shape.
+                Start organizing your goals, or sign in to pick up where you
+                left off.
               </p>
               <div className="closing-card__actions">
-                <a className="button button--primary button--lg" href="#sandbox">
-                  Build a sample plan <ArrowRight aria-hidden="true" />
-                </a>
-                <Link className="button button--secondary button--lg" to="/signup">
-                  Explore sign up <ArrowRight aria-hidden="true" />
+                <Link className="button button--primary button--lg" to="/signup">
+                  Get started <ArrowRight aria-hidden="true" />
+                </Link>
+                <Link className="button button--secondary button--lg" to="/login">
+                  Sign in <ArrowRight aria-hidden="true" />
                 </Link>
               </div>
-              <span className="closing-card__note">
-                Sign up currently opens a clearly labeled placeholder page.
-              </span>
             </div>
           </div>
         </section>
@@ -703,15 +780,13 @@ function LandingPage() {
 
       <footer className="site-footer">
         <div className="landing-shell site-footer__inner">
-          <Link aria-label="TaskPilot home" className="site-brand" to="/">
-            <span aria-hidden="true" className="site-brand__mark">
-              <Sparkles />
-            </span>
-            <span className="site-brand__wordmark">
-              <strong>taskpilot</strong>
-              <span>by FINIT</span>
-            </span>
-          </Link>
+          <BrandLockup
+            ariaLabel="FINIT home"
+            className="site-brand"
+            markClassName="site-brand__mark"
+            textClassName="site-brand__wordmark"
+            to="/"
+          />
           <p>Small steps, meaningful progress.</p>
           <div className="site-footer__links">
             <a href="#features">Features</a>

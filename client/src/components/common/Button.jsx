@@ -1,6 +1,5 @@
 import { forwardRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
-import { motion } from 'framer-motion'
 import { cn } from '../../utils/cn.js'
 
 const variantClasses = {
@@ -53,7 +52,7 @@ const Button = forwardRef(function Button(
   }
 
   return (
-    <motion.button
+    <button
       ref={ref}
       aria-busy={loading || undefined}
       className={cn(
@@ -64,9 +63,7 @@ const Button = forwardRef(function Button(
       )}
       disabled={isDisabled}
       onClick={handleClick}
-      transition={{ type: 'spring', stiffness: 380, damping: 28 }}
       type={type}
-      whileTap={isDisabled ? undefined : { scale: 0.975 }}
       {...props}
     >
       <span className="button__content">
@@ -82,7 +79,7 @@ const Button = forwardRef(function Button(
           style={{ left: '50%', top: '50%' }}
         />
       )}
-    </motion.button>
+    </button>
   )
 })
 

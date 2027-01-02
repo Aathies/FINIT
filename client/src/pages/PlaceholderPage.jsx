@@ -6,7 +6,7 @@ function PlaceholderPage({ title, notFound = false }) {
   return (
     <PageContainer as="main" className="page-shell">
       <div className="mx-auto flex min-h-[70vh] w-full max-w-4xl flex-col justify-center gap-5">
-        <p className="section-heading__eyebrow">FINIT / TASKPILOT</p>
+        <p className="section-heading__eyebrow">FINIT / PRODUCTIVITY</p>
         <SectionHeading
           as="h1"
           className="mb-0"

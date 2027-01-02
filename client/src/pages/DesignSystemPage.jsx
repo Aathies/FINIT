@@ -17,6 +17,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import Avatar from '../components/common/Avatar.jsx'
 import Badge from '../components/common/Badge.jsx'
+import BrandLockup from '../components/common/BrandLockup.jsx'
 import Button from '../components/common/Button.jsx'
 import Card from '../components/common/Card.jsx'
 import Divider from '../components/common/Divider.jsx'
@@ -110,17 +111,11 @@ function DesignSystemPage() {
   return (
     <PageContainer as="main" className="pb-20">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border py-5">
-        <Link aria-label="TaskPilot foundation home" className="flex items-center gap-3 no-underline" to="/">
-          <span className="grid size-10 place-items-center rounded-xl border border-primary/25 bg-primary/10 text-primary-hover">
-            <Target aria-hidden="true" className="size-5" />
-          </span>
-          <span>
-            <span className="block text-sm font-semibold tracking-wide text-text-primary">
-              TASKPILOT
-            </span>
-            <span className="mono block text-[0.65rem] text-text-muted">DESIGN SYSTEM</span>
-          </span>
-        </Link>
+        <BrandLockup
+          ariaLabel="FINIT home"
+          className="flex items-center gap-3 no-underline"
+          to="/"
+        />
         <div className="flex items-center gap-3">
           <Badge variant="primary" withDot>Phase 3 preview</Badge>
           <Link className="button button--secondary button--sm" to="/">
@@ -136,7 +131,7 @@ function DesignSystemPage() {
             A calmer way to make progress.
           </h1>
           <p className="mt-5 max-w-2xl text-body text-text-secondary">
-            TaskPilot turns meaningful goals into clear next steps. This preview
+            FINIT turns meaningful goals into clear next steps. This preview
             documents the reusable visual language behind the product.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -352,7 +347,7 @@ function DesignSystemPage() {
             <Divider className="my-5" />
             <div className="flex items-center gap-3">
               <Avatar name="Alex Morgan" size="sm" />
-              <Avatar name="TaskPilot user" />
+              <Avatar name="FINIT user" />
               <Avatar name="Project team" size="lg" />
               <span className="text-small text-text-secondary">Your planning space</span>
             </div>
@@ -440,7 +435,7 @@ function DesignSystemPage() {
 
       <footer className="border-t border-border py-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="mono text-label text-text-muted">FINIT · TASKPILOT · DESIGN FOUNDATION</p>
+          <p className="mono text-label text-text-muted">FINIT · DESIGN FOUNDATION</p>
           <Link className="button button--ghost button--sm" to="/">
             Return to foundation
             <ArrowRight aria-hidden="true" className="size-4" />

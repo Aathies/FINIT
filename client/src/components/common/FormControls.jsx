@@ -1,5 +1,5 @@
-import { forwardRef, useId } from 'react'
-import { ChevronDown, Search } from 'lucide-react'
+import { forwardRef, useId, useState } from 'react'
+import { ChevronDown, Eye, EyeOff, Search } from 'lucide-react'
 import { cn } from '../../utils/cn.js'
 
 function FieldFeedback({ error, helperText, id }) {
@@ -30,6 +30,7 @@ export const Input = forwardRef(function Input(
     id,
     label,
     prefixIcon,
+    passwordToggle = false,
     suffixIcon,
     type = 'text',
     'aria-describedby': describedBy,
@@ -38,7 +39,11 @@ export const Input = forwardRef(function Input(
   ref,
 ) {
   const generatedId = useId()
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const inputId = id || generatedId
+  const canTogglePassword = passwordToggle && type === 'password'
+  const inputType =
+    canTogglePassword && isPasswordVisible ? 'text' : type
   const leadingIcon = prefixIcon || (type === 'search' ? <Search aria-hidden="true" /> : null)
   const feedbackId = error
     ? `${inputId}-error`
@@ -73,12 +78,28 @@ export const Input = forwardRef(function Input(
             'field__input',
             leadingIcon && 'field__input--with-start',
             suffixIcon && 'field__input--with-end',
+            canTogglePassword && 'field__input--with-password-toggle',
             className,
           )}
           id={inputId}
-          type={type}
+          type={inputType}
           {...props}
         />
+        {canTogglePassword && (
+          <button
+            aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
+            aria-pressed={isPasswordVisible}
+            className="field__password-toggle"
+            onClick={() => setIsPasswordVisible((visible) => !visible)}
+            type="button"
+          >
+            {isPasswordVisible ? (
+              <EyeOff aria-hidden="true" />
+            ) : (
+              <Eye aria-hidden="true" />
+            )}
+          </button>
+        )}
       </div>
       <FieldFeedback error={error} helperText={helperText} id={inputId} />
     </div>

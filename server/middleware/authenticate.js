@@ -12,8 +12,13 @@ export function createAuthenticationMiddleware({ jwtSecret, nodeEnv }) {
       return next(new HttpError(401, 'UNAUTHENTICATED', 'Please sign in to continue.'))
     }
 
-    const user = await User.findById(claims.sub).select('_id name email timezone').lean()
-    if (!user) {
+    const user = await User.findById(claims.sub)
+      .select('_id name email timezone sessionVersion isEmailVerified')
+      .lean()
+    if (
+      !user ||
+      (claims.ver ?? 0) !== (user.sessionVersion ?? 0)
+    ) {
       clearSessionCookie(response, nodeEnv)
       return next(new HttpError(401, 'UNAUTHENTICATED', 'Please sign in to continue.'))
     }

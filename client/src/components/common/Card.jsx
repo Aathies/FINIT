@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import { cn } from '../../utils/cn.js'
 
 const variantClasses = {
@@ -21,7 +20,6 @@ function Card({
   variant = 'default',
   ...props
 }) {
-  const isInteractive = variant === 'interactive'
   const hasBody = children !== undefined && children !== null && children !== false
 
   function handlePointerMove(event) {
@@ -34,15 +32,13 @@ function Card({
   }
 
   return (
-    <motion.article
+    <article
       className={cn(
         'surface-card',
         variantClasses[variant] || '',
         className,
       )}
       onPointerMove={handlePointerMove}
-      transition={{ duration: 0.18, ease: 'easeOut' }}
-      whileHover={isInteractive ? { y: -2 } : undefined}
       {...props}
     >
       {(header || title || description) && (
@@ -59,7 +55,7 @@ function Card({
       )}
       {hasBody && <div className="card__body">{children}</div>}
       {footer && <div className="card__footer">{footer}</div>}
-    </motion.article>
+    </article>
   )
 }
 

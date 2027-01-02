@@ -1,9 +1,10 @@
 import { HttpError } from '../errors/HttpError.js'
 import { parseDateOnly } from '../validation/resources.js'
+import { MAX_REQUESTED_TASKS } from '../validation/aiPlanning.js'
 
 export const CLOUDFLARE_DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it'
-export const MAX_FAST_GENERATED_TASKS = 25
-const REQUEST_TIMEOUT_MS = 20_000
+export const MAX_FAST_GENERATED_TASKS = MAX_REQUESTED_TASKS
+const REQUEST_TIMEOUT_MS = 60_000
 
 const CREATE_TASKS_TOOL = {
   type: 'function',
@@ -34,50 +35,108 @@ const CREATE_TASKS_TOOL = {
   },
 }
 
+function createTasksTool(taskCount) {
+  if (taskCount === undefined) {
+    return CREATE_TASKS_TOOL
+  }
+  return {
+    ...CREATE_TASKS_TOOL,
+    function: {
+      ...CREATE_TASKS_TOOL.function,
+      parameters: {
+        ...CREATE_TASKS_TOOL.function.parameters,
+        properties: {
+          ...CREATE_TASKS_TOOL.function.parameters.properties,
+          tasks: {
+            ...CREATE_TASKS_TOOL.function.parameters.properties.tasks,
+            minItems: taskCount,
+            maxItems: taskCount,
+          },
+        },
+      },
+    },
+  }
+}
+
 function invalidModelResponse() {
   return new HttpError(
     502,
     'CLOUDFLARE_INVALID_RESPONSE',
-    'Fast AI Generator returned an invalid plan. Please try again.',
+    'AI plan generation returned an invalid plan. Please try again.',
   )
 }
 
-function validateFunctionArguments(value) {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.keys(value).length !== 1 ||
-    !Array.isArray(value.tasks) ||
-    value.tasks.length < 1 ||
-    value.tasks.length > MAX_FAST_GENERATED_TASKS
-  ) {
-    throw invalidModelResponse()
-  }
+function isObjectRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
 
-  for (const task of value.tasks) {
-    if (
-      !task ||
-      typeof task !== 'object' ||
-      Array.isArray(task) ||
-      Object.keys(task).length !== 2 ||
-      Object.keys(task).some((field) => !['title', 'date'].includes(field)) ||
-      typeof task.title !== 'string' ||
-      !task.title.trim() ||
-      task.title.trim().length > 160 ||
-      typeof task.date !== 'string'
-    ) {
-      throw invalidModelResponse()
-    }
-
+function parseJsonValue(value) {
+  let parsed = value
+  for (let depth = 0; typeof parsed === 'string' && depth < 2; depth += 1) {
     try {
-      parseDateOnly(task.date, 'Task date')
+      parsed = JSON.parse(parsed)
     } catch {
       throw invalidModelResponse()
     }
   }
+  return parsed
+}
 
-  return value
+function normalizeFunctionArguments(value, { taskCount } = {}) {
+  const args = parseJsonValue(value)
+  if (
+    !isObjectRecord(args) ||
+    Object.keys(args).length !== 1 ||
+    !Object.prototype.hasOwnProperty.call(args, 'tasks')
+  ) {
+    throw invalidModelResponse()
+  }
+
+  const tasks = parseJsonValue(args.tasks)
+  if (
+    !Array.isArray(tasks) ||
+    (tasks.length < 1 && taskCount === undefined)
+  ) {
+    throw invalidModelResponse()
+  }
+  if (tasks.length > MAX_FAST_GENERATED_TASKS) {
+    if (taskCount !== undefined) {
+      throw new HttpError(
+        502,
+        'AI_TASK_COUNT_MISMATCH',
+        `The AI planner returned ${tasks.length} tasks, but exactly ${taskCount} were requested.`,
+      )
+    }
+    throw invalidModelResponse()
+  }
+
+  return tasks.map((task) => {
+    if (
+      !isObjectRecord(task) ||
+      Object.keys(task).some(
+        (field) => !['title', 'date', 'dueDate'].includes(field),
+      ) ||
+      typeof task.title !== 'string' ||
+      !task.title.trim() ||
+      task.title.trim().length > 160 ||
+      ('date' in task && 'dueDate' in task && task.date !== task.dueDate)
+    ) {
+      throw invalidModelResponse()
+    }
+
+    const date = 'date' in task ? task.date : task.dueDate
+    if (typeof date !== 'string') {
+      throw invalidModelResponse()
+    }
+
+    try {
+      parseDateOnly(date, 'Task date')
+    } catch {
+      throw invalidModelResponse()
+    }
+
+    return { title: task.title, date }
+  })
 }
 
 function providerError(status) {
@@ -85,27 +144,27 @@ function providerError(status) {
     return new HttpError(
       504,
       'CLOUDFLARE_TIMEOUT',
-      'Fast AI Generator took too long to respond. Please try again.',
+      'AI plan generation took too long to respond. Please try again.',
     )
   }
   if (status === 429) {
     return new HttpError(
       429,
       'CLOUDFLARE_RATE_LIMITED',
-      'Fast AI Generator is temporarily rate-limited. Please try again later.',
+      'AI plan generation is temporarily rate-limited. Please try again later.',
     )
   }
   if (status === 401 || status === 403) {
     return new HttpError(
       503,
       'CLOUDFLARE_CONFIGURATION_ERROR',
-      'Fast AI Generator is not configured correctly. Contact support.',
+      'AI plan generation is not configured correctly. Contact support.',
     )
   }
   return new HttpError(
     502,
     'CLOUDFLARE_UNAVAILABLE',
-    'Fast AI Generator is temporarily unavailable. Please try again.',
+    'AI plan generation is temporarily unavailable. Please try again.',
   )
 }
 
@@ -123,6 +182,10 @@ export function createCloudflarePlanner({
     planningStartDate = currentDate,
     timezone = 'UTC',
     existingTasks,
+    taskCount,
+    positionedTasks,
+    instructions,
+    correction,
   }) {
     const accountId = accountIdProvider()?.trim()
     const apiToken = apiTokenProvider()?.trim()
@@ -131,7 +194,7 @@ export function createCloudflarePlanner({
       throw new HttpError(
         503,
         'CLOUDFLARE_NOT_CONFIGURED',
-        'Fast AI Generator is unavailable because Cloudflare AI is not configured.',
+        'AI plan generation is unavailable because Cloudflare AI is not configured.',
       )
     }
 
@@ -144,7 +207,19 @@ export function createCloudflarePlanner({
         {
           role: 'system',
           content:
-            'Create a concise, practical chronological task plan. Call create_tasks exactly once. Use specific task titles and real calendar dates only within the planning start and goal target dates. Do not duplicate existing work.',
+            `Create a concise, practical chronological task plan. Call create_tasks exactly once. Use specific task titles and real calendar dates only within the planning start and goal target dates. Do not duplicate existing work. ${
+              taskCount === undefined
+                ? ''
+                : `Return exactly ${taskCount} tasks, with no more or fewer.`
+            } ${
+              positionedTasks?.length
+                ? `Place these exact titles at these 1-based positions in chronological order: ${JSON.stringify(positionedTasks)}.`
+                : ''
+            } Follow the user's additional instructions for unspecified positions. ${
+              correction
+                ? `The previous attempt failed validation: ${correction} Correct that failure.`
+                : ''
+            }`,
         },
         {
           role: 'user',
@@ -154,10 +229,13 @@ export function createCloudflarePlanner({
             planningStartDate,
             timezone,
             existingTasks,
+            ...(taskCount === undefined ? {} : { taskCount }),
+            ...(positionedTasks?.length ? { positionedTasks } : {}),
+            ...(instructions ? { instructions } : {}),
           }),
         },
       ],
-      tools: [CREATE_TASKS_TOOL],
+      tools: [createTasksTool(taskCount)],
       tool_choice: 'required',
     }
 
@@ -178,7 +256,7 @@ export function createCloudflarePlanner({
         throw new HttpError(
           504,
           'CLOUDFLARE_TIMEOUT',
-          'Fast AI Generator took too long to respond. Please try again.',
+          'AI plan generation took too long to respond. Please try again.',
         )
       }
       throw providerError()
@@ -198,21 +276,38 @@ export function createCloudflarePlanner({
     const toolCalls = payload?.choices?.[0]?.message?.tool_calls
     if (
       !Array.isArray(toolCalls) ||
-      toolCalls.length !== 1 ||
-      toolCalls[0]?.type !== 'function' ||
-      toolCalls[0]?.function?.name !== 'create_tasks' ||
-      typeof toolCalls[0]?.function?.arguments !== 'string'
+      toolCalls.length < 1 ||
+      toolCalls.length > MAX_FAST_GENERATED_TASKS
     ) {
       throw invalidModelResponse()
     }
 
-    let args
-    try {
-      args = JSON.parse(toolCalls[0].function.arguments)
-    } catch {
-      throw invalidModelResponse()
+    const tasks = []
+    for (const toolCall of toolCalls) {
+      if (
+        toolCall?.type !== 'function' ||
+        toolCall?.function?.name !== 'create_tasks'
+      ) {
+        throw invalidModelResponse()
+      }
+      tasks.push(
+        ...normalizeFunctionArguments(toolCall.function.arguments, {
+          taskCount,
+        }),
+      )
+      if (tasks.length > MAX_FAST_GENERATED_TASKS) {
+        if (taskCount !== undefined) {
+          throw new HttpError(
+            502,
+            'AI_TASK_COUNT_MISMATCH',
+            `The AI planner returned more than ${MAX_FAST_GENERATED_TASKS} tasks, but exactly ${taskCount} were requested.`,
+          )
+        }
+        throw invalidModelResponse()
+      }
     }
-    return validateFunctionArguments(args)
+
+    return { tasks }
   }
 }
 

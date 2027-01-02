@@ -28,6 +28,11 @@ const taskSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    reminderTime: {
+      type: String,
+      match: /^(?:[01]\d|2[0-3]):[0-5]\d$/,
+      default: null,
+    },
     status: {
       type: String,
       enum: ['pending', 'completed'],

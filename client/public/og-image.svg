@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#171a2d" />
+      <stop offset="0.56" stop-color="#0b0f17" />
+      <stop offset="1" stop-color="#101b26" />
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#8171ff" stop-opacity=".25" />
+      <stop offset="1" stop-color="#8171ff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c6bdff" />
+      <stop offset="1" stop-color="#8be5c7" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#background)" />
+  <circle cx="930" cy="300" r="360" fill="url(#glow)" />
+  <g fill="none" stroke="#a99eff" stroke-opacity=".24" stroke-width="2">
+    <path d="m735 170 110-70 120 68 102-28 54 116-94 111 30 117-127 60-122-65-118 35-42-120 90-97z" />
+    <path d="m735 170 110 167 120-169 102 88-196 105-122-65 96-126 120 186 127-60" />
+  </g>
+  <g fill="#c6bdff">
+    <circle cx="735" cy="170" r="6" />
+    <circle cx="845" cy="100" r="5" />
+    <circle cx="965" cy="168" r="7" />
+    <circle cx="1067" cy="140" r="5" />
+    <circle cx="1121" cy="256" r="6" />
+    <circle cx="1027" cy="367" r="7" />
+    <circle cx="1057" cy="484" r="5" />
+    <circle cx="930" cy="544" r="6" />
+    <circle cx="808" cy="479" r="5" />
+    <circle cx="690" cy="514" r="5" />
+    <circle cx="648" cy="394" r="6" />
+  </g>
+  <rect x="76" y="70" width="174" height="50" rx="16" fill="#8171ff" fill-opacity=".16" stroke="#a99eff" stroke-opacity=".36" />
+  <text x="102" y="103" fill="#d7d1ff" font-family="Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="4">FINIT</text>
+  <text x="76" y="271" fill="#f4f2ff" font-family="Arial, sans-serif" font-size="66" font-weight="700" letter-spacing="-2">Turn goals into</text>
+  <text x="76" y="353" fill="url(#accent)" font-family="Arial, sans-serif" font-size="66" font-weight="700" letter-spacing="-2">small, doable steps.</text>
+  <text x="80" y="416" fill="#a6b1c5" font-family="Arial, sans-serif" font-size="25">Plan your next steps, track progress, and keep moving.</text>
+</svg>

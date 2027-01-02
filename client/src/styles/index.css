@@ -5,14 +5,14 @@
   --color-surface-secondary: #101725;
   --color-card: #151c29;
   --color-elevated: #1b2637;
-  --color-primary: #6366f1;
+  --color-primary: #5d5fe0;
   --color-primary-hover: #818cf8;
   --color-success: #10b981;
   --color-warning: #f59e0b;
   --color-error: #ef4444;
   --color-text-primary: #f8fafc;
   --color-text-secondary: #94a3b8;
-  --color-text-muted: #64748b;
+  --color-text-muted: #8796ad;
   --color-border: rgb(255 255 255 / 9%);
   --font-sans: "Geist Sans", Geist, Inter, ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
@@ -42,6 +42,14 @@
   --radius-panel: 1.25rem;
   --radius-control: 0.75rem;
   --radius-pill: 999px;
+}
+
+.route-loading {
+  display: grid;
+  min-height: 12rem;
+  place-items: center;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
 }
 
 :root {
@@ -100,6 +108,73 @@ a {
   color: inherit;
 }
 
+.brand-lockup__mark {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(165 153 255 / 35%);
+  border-radius: 0.85rem;
+  background: linear-gradient(145deg, rgb(129 113 255 / 28%), rgb(89 78 201 / 9%));
+  color: #c6bdff;
+}
+
+.brand-lockup__mark svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.brand-lockup__text {
+  display: grid;
+  min-width: 0;
+}
+
+.brand-lockup__text strong {
+  color: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.glass-navbar-surface {
+  border: 1px solid rgb(195 205 238 / 18%);
+  background:
+    linear-gradient(135deg, rgb(50 58 86 / 54%), rgb(29 36 56 / 58%)),
+    rgb(24 31 48 / 58%);
+  box-shadow:
+    0 12px 34px rgb(3 7 20 / 18%),
+    inset 0 1px rgb(255 255 255 / 8%);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+}
+
+.glass-navbar-pill {
+  border: 1px solid rgb(195 205 238 / 16%);
+  border-radius: 9999px;
+  background: rgb(35 42 64 / 48%);
+  backdrop-filter: blur(18px) saturate(120%);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+}
+
+button.glass-navbar-pill,
+.button.glass-navbar-pill {
+  border-color: rgb(195 205 238 / 16%);
+  background: rgb(35 42 64 / 48%);
+}
+
+.glass-navbar-dropdown {
+  border: 1px solid rgb(195 205 238 / 20%);
+  background: rgb(35 42 64 / 88%);
+  box-shadow:
+    0 14px 32px rgb(3 7 20 / 20%),
+    inset 0 1px rgb(255 255 255 / 6%);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -141,16 +216,26 @@ select:focus-visible,
 
 .card--interactive {
   transition:
-    border-color 180ms ease,
-    background-color 180ms ease,
-    transform 180ms ease,
-    box-shadow 180ms ease;
+    border-color 220ms ease-out,
+    background 220ms ease-out,
+    box-shadow 220ms ease-out,
+    transform 220ms ease-out;
+}
+
+.card--interactive:hover,
+.card--interactive:focus-within {
+  border-color: rgb(129 140 248 / 48%);
+  background:
+    linear-gradient(145deg, rgb(99 102 241 / 7%), transparent 65%),
+    var(--color-card);
+  box-shadow:
+    var(--surface-shadow-raised),
+    0 0 22px rgb(99 102 241 / 10%),
+    inset 0 1px rgb(255 255 255 / 5%);
 }
 
 .card--interactive:hover {
   transform: translateY(-2px);
-  border-color: rgb(129 140 248 / 30%);
-  box-shadow: var(--surface-shadow-raised);
 }
 
 .card--glass {
@@ -246,16 +331,21 @@ select:focus-visible,
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
+    background-color 220ms ease-out,
+    border-color 220ms ease-out,
+    color 220ms ease-out,
+    box-shadow 220ms ease-out,
+    transform 220ms ease-out;
 }
 
 .button:disabled {
   cursor: not-allowed;
   opacity: 0.48;
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: 100ms;
 }
 
 .button--primary {
@@ -265,6 +355,7 @@ select:focus-visible,
 
 .button--primary:hover:not(:disabled) {
   background: var(--color-primary-hover);
+  color: var(--color-background);
   box-shadow: 0 8px 25px rgb(99 102 241 / 28%);
 }
 
@@ -490,6 +581,37 @@ select:focus-visible,
 
 .field__input--with-end {
   padding-right: 2.5rem;
+}
+
+.field__input--with-password-toggle {
+  padding-right: 3.25rem;
+}
+
+.field__password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.field__password-toggle:hover {
+  background: rgb(255 255 255 / 6%);
+  color: var(--color-text-primary);
+}
+
+.field__password-toggle svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .field__select-wrap {
@@ -837,7 +959,7 @@ select:focus-visible,
   margin: 0 0 0.625rem;
   color: var(--color-primary-hover);
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -868,6 +990,26 @@ select:focus-visible,
 
 .text-muted {
   color: var(--color-text-muted);
+}
+
+.route-transition {
+  min-width: 0;
+}
+
+.route-transition--enter {
+  animation: route-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes route-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes spin {
@@ -922,5 +1064,17 @@ select:focus-visible,
 
   .card--interactive:hover {
     transform: none;
+  }
+
+  .button:not(button):active {
+    transform: none;
+  }
+
+  .button:active {
+    transform: none;
+  }
+
+  .route-transition--enter {
+    animation: none;
   }
 }

@@ -1,5 +1,6 @@
+const configuredApiBaseUrl = import.meta.env.VITE_API_URL?.trim()
 const apiBaseUrl = (
-  import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+  configuredApiBaseUrl || (import.meta.env.DEV ? 'http://localhost:5000/api' : '')
 ).replace(/\/+$/, '')
 
 export class ApiError extends Error {
@@ -11,11 +12,23 @@ export class ApiError extends Error {
   }
 }
 
+function getApiBaseUrl() {
+  if (!apiBaseUrl) {
+    throw new ApiError(
+      'The FINIT API URL is not configured. Set VITE_API_URL for this deployment.',
+      0,
+      'API_URL_NOT_CONFIGURED',
+    )
+  }
+  return apiBaseUrl
+}
+
 async function requestJson(path, { body, headers = {}, method = 'GET', signal } = {}) {
+  const baseUrl = getApiBaseUrl()
   let response
 
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await fetch(`${baseUrl}${path}`, {
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'include',
       headers: {
@@ -32,7 +45,7 @@ async function requestJson(path, { body, headers = {}, method = 'GET', signal } 
     }
 
     throw new Error(
-      `Could not reach the FINIT API at ${apiBaseUrl}. Check that the backend is running.`,
+      `Could not reach the FINIT API at ${baseUrl}. Check that the backend is running.`,
       { cause: error },
     )
   }
@@ -87,12 +100,44 @@ export function getCurrentUser() {
   return requestJson('/auth/me')
 }
 
+export function getEmailVerificationStatus() {
+  return requestJson('/auth/verification/status')
+}
+
+export function resendEmailVerification() {
+  return sendAuthMutation('/auth/verification/resend', {})
+}
+
+export function verifyEmailAddress(token) {
+  return sendAuthMutation('/auth/verify-email', { token })
+}
+
 export function registerUser({ name, email, password }) {
   return sendAuthMutation('/auth/signup', { name, email, password })
 }
 
 export function loginUser({ email, password }) {
   return sendAuthMutation('/auth/login', { email, password })
+}
+
+export function requestPasswordReset(email) {
+  return sendAuthMutation('/auth/forgot-password', { email })
+}
+
+export function resendPasswordResetCode(email) {
+  return sendAuthMutation('/auth/forgot-password/resend', { email })
+}
+
+export function verifyPasswordResetCode(email, code) {
+  return sendAuthMutation('/auth/forgot-password/verify', { email, code })
+}
+
+export function resetPassword({ resetToken, password, confirmPassword }) {
+  return sendAuthMutation('/auth/forgot-password/reset', {
+    resetToken,
+    password,
+    confirmPassword,
+  })
 }
 
 export function logoutUser() {
@@ -107,22 +152,99 @@ export function getGoal(id) {
   return requestJson(`/goals/${encodeURIComponent(id)}`)
 }
 
-export function generateGoalPlan(goalId, idempotencyKey) {
+export function generateGoalPlan(goalId, idempotencyKey, options = {}) {
   return sendAuthMutation(
     '/ai/generate-plan',
-    { goalId },
+    { goalId, ...options },
     'POST',
     { 'Idempotency-Key': idempotencyKey },
   )
 }
 
-export function generateFastGoalPlan(goalId, idempotencyKey) {
+export function generateFastGoalPlan(goalId, idempotencyKey, options = {}) {
   return sendAuthMutation(
     '/ai/generate-plan/fast',
-    { goalId },
+    { goalId, ...options },
     'POST',
     { 'Idempotency-Key': idempotencyKey },
   )
+}
+
+export async function exportCalendar(goalId) {
+  const baseUrl = getApiBaseUrl()
+  const query = goalId
+    ? `?${new URLSearchParams({ goalId: String(goalId) })}`
+    : ''
+  let response
+
+  try {
+    response = await fetch(`${baseUrl}/calendar/export.ics${query}`, {
+      credentials: 'include',
+      headers: { Accept: 'text/calendar, application/json' },
+    })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
+    throw new Error(
+      `Could not reach the FINIT API at ${baseUrl}. Check that the backend is running.`,
+      { cause: error },
+    )
+  }
+
+  if (!response.ok) {
+    let payload = {}
+    try {
+      payload = await response.json()
+    } catch {
+      payload = {}
+    }
+    throw new ApiError(
+      payload.message || `The FINIT API request failed (HTTP ${response.status}).`,
+      response.status,
+      payload.code,
+    )
+  }
+
+  if (!response.headers.get('Content-Type')?.toLowerCase().includes('text/calendar')) {
+    throw new ApiError('The FINIT API returned an invalid calendar file.', response.status)
+  }
+
+  return response.blob()
+}
+
+export function suggestTaskReschedules(taskIds) {
+  return sendAuthMutation('/ai/reschedule-suggestions', { taskIds })
+}
+
+export function proposeTaskReschedule({
+  goalId,
+  taskId,
+  newDate,
+  instructions = '',
+}) {
+  return sendAuthMutation('/ai/task-changes/reschedule-propose', {
+    goalId,
+    taskId,
+    newDate,
+    instructions,
+  })
+}
+
+export function proposeTaskChanges({
+  goalId,
+  instructions,
+  provider = 'cloudflare',
+}) {
+  return sendAuthMutation('/ai/task-changes/propose', {
+    goalId,
+    instructions,
+    provider,
+  })
+}
+
+export function applyTaskChanges({ goalId, approvalToken }) {
+  return sendAuthMutation('/ai/task-changes/apply', { goalId, approvalToken })
 }
 
 export function createGoal(goal) {

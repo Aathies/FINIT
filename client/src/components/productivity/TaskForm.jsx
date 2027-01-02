@@ -1,18 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { useAuth } from '../../auth/AuthContext.jsx'
 import Button from '../common/Button.jsx'
 import { Input, Select, Textarea } from '../common/FormControls.jsx'
+import {
+  formatDateOnly,
+  formatTimezoneIndicator,
+  getEffectiveTimezone,
+} from '../../utils/dateOnly.js'
 
 const EMPTY_TASK = {
   title: '',
   description: '',
   dueDate: '',
+  reminderTime: '',
   priority: 'medium',
   goalId: '',
 }
 
 function TaskForm({ defaultGoalId = '', goals, isSaving, onCancel, onSubmit, task }) {
+  const { user } = useAuth()
+  const reminderToggleId = useId()
   const [values, setValues] = useState(EMPTY_TASK)
   const [error, setError] = useState('')
+  const timezone = getEffectiveTimezone(user?.timezone)
 
   useEffect(() => {
     setValues(
@@ -21,6 +31,7 @@ function TaskForm({ defaultGoalId = '', goals, isSaving, onCancel, onSubmit, tas
             title: task.title || '',
             description: task.description || '',
             dueDate: task.dueDate || '',
+            reminderTime: task.reminderTime || '',
             priority: task.priority || 'medium',
             goalId: task.goalId || '',
           }
@@ -40,6 +51,7 @@ function TaskForm({ defaultGoalId = '', goals, isSaving, onCancel, onSubmit, tas
       await onSubmit({
         ...values,
         dueDate: values.dueDate || null,
+        reminderTime: values.reminderTime || null,
         goalId: values.goalId || null,
       })
     } catch (submitError) {
@@ -69,7 +81,12 @@ function TaskForm({ defaultGoalId = '', goals, isSaving, onCancel, onSubmit, tas
       <div className="productivity-form__columns">
         <Input
           label="Due date"
-          onChange={(event) => update('dueDate', event.target.value)}
+          onChange={(event) => {
+            update('dueDate', event.target.value)
+            if (!event.target.value) {
+              update('reminderTime', '')
+            }
+          }}
           type="date"
           value={values.dueDate}
         />
@@ -82,6 +99,45 @@ function TaskForm({ defaultGoalId = '', goals, isSaving, onCancel, onSubmit, tas
           <option value="medium">Medium</option>
           <option value="high">High</option>
         </Select>
+      </div>
+      <div className="task-reminder-setting">
+        <label
+          className="task-reminder-setting__toggle"
+          htmlFor={reminderToggleId}
+        >
+          <input
+            checked={Boolean(values.reminderTime)}
+            disabled={!values.dueDate}
+            id={reminderToggleId}
+            onChange={(event) =>
+              update('reminderTime', event.target.checked ? '08:00' : '')
+            }
+            type="checkbox"
+          />
+          <span>
+            <strong>Email reminder</strong>
+            <span>
+              Send one reminder on the due date at a time you choose.
+            </span>
+          </span>
+        </label>
+        {!values.dueDate && (
+          <p className="task-reminder-setting__hint">
+            Set a due date to enable a scheduled reminder.
+          </p>
+        )}
+        {values.reminderTime && (
+          <Input
+            helperText={`Enter 24-hour local time (HH:mm). Timezone: ${formatTimezoneIndicator(timezone, values.dueDate, values.reminderTime)}. On ${formatDateOnly(values.dueDate)}. Past dates or times are not sent.`}
+            lang="en-GB"
+            label="Reminder time"
+            onChange={(event) => update('reminderTime', event.target.value)}
+            required
+            step={60}
+            type="time"
+            value={values.reminderTime}
+          />
+        )}
       </div>
       <Select
         label="Goal"

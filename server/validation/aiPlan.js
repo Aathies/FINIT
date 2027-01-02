@@ -1,6 +1,10 @@
 import { HttpError } from '../errors/HttpError.js'
 import { MAX_GENERATED_TASKS } from '../services/geminiPlanner.js'
-import { parseDateOnly } from './resources.js'
+import {
+  createExistingTaskTitleSet,
+  validateGeneratedTaskTitleAndDate,
+  validateTaskPlanConstraints,
+} from './aiPlanning.js'
 
 const TASK_PRIORITIES = new Set(['low', 'medium', 'high'])
 const TASK_FIELDS = new Set(['title', 'description', 'date', 'priority'])
@@ -15,8 +19,23 @@ function invalidPlan() {
 
 export function validateGeneratedTasks(
   result,
-  { startDate, currentDate, targetDate, existingTasks = [] },
+  {
+    startDate,
+    currentDate,
+    targetDate,
+    existingTasks = [],
+    taskCount,
+    positionedTasks,
+  },
 ) {
+  if (
+    Array.isArray(result?.tasks) &&
+    taskCount !== undefined &&
+    result.tasks.length !== taskCount
+  ) {
+    validateTaskPlanConstraints(result.tasks, { taskCount })
+  }
+
   if (
     !result ||
     typeof result !== 'object' ||
@@ -29,9 +48,7 @@ export function validateGeneratedTasks(
     throw invalidPlan()
   }
 
-  const titles = new Set(
-    existingTasks.map((task) => task.title.trim().toLocaleLowerCase()),
-  )
+  const titles = createExistingTaskTitleSet(existingTasks)
   const tasks = result.tasks.map((task) => {
     if (
       !task ||
@@ -44,9 +61,6 @@ export function validateGeneratedTasks(
     }
 
     if (
-      typeof task.title !== 'string' ||
-      !task.title.trim() ||
-      task.title.trim().length > 160 ||
       typeof task.description !== 'string' ||
       !task.description.trim() ||
       task.description.trim().length > 2000 ||
@@ -56,34 +70,29 @@ export function validateGeneratedTasks(
       throw invalidPlan()
     }
 
-    let date
-    try {
-      date = parseDateOnly(task.date, 'Task date')
-    } catch {
-      throw invalidPlan()
-    }
-
-    const title = task.title.trim()
-    const normalizedTitle = title.toLocaleLowerCase()
-    if (
-      date < startDate ||
-      date < currentDate ||
-      date > targetDate ||
-      titles.has(normalizedTitle)
-    ) {
-      throw invalidPlan()
-    }
-    titles.add(normalizedTitle)
+    const { title, dueDate } = validateGeneratedTaskTitleAndDate(task, {
+      startDate,
+      currentDate,
+      targetDate,
+      titles,
+      invalidPlan: () => {
+        throw invalidPlan()
+      },
+    })
 
     return {
       title,
       description: task.description.trim(),
-      dueDate: date,
+      dueDate,
       priority: task.priority,
     }
   })
 
-  return tasks.sort((first, second) =>
+  const orderedTasks = tasks.sort((first, second) =>
     first.dueDate.localeCompare(second.dueDate),
   )
+  return validateTaskPlanConstraints(orderedTasks, {
+    taskCount,
+    positionedTasks,
+  })
 }

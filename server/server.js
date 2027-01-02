@@ -1,16 +1,22 @@
-import 'dotenv/config'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
+import dotenv from 'dotenv'
 import express from 'express'
+import { fileURLToPath } from 'node:url'
 import { connectDatabase } from './config/database.js'
 import { readServerConfig } from './config/env.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { createAuthRouter } from './routes/auth.js'
-import { createAiRouter } from './routes/ai.js'
+import { createCalendarRouter } from './routes/calendar.js'
 import { createFastAiRouter } from './routes/fastAi.js'
 import { createGoalsRouter } from './routes/goals.js'
 import healthRouter from './routes/health.js'
+import { createRescheduleSuggestionsRouter } from './routes/rescheduleSuggestions.js'
+import { createTaskChangesRouter } from './routes/taskChanges.js'
 import { createTasksRouter } from './routes/tasks.js'
+import { startTaskReminderScheduler } from './services/taskReminderScheduler.js'
+
+dotenv.config({ path: fileURLToPath(new URL('./.env', import.meta.url)) })
 
 export function createApp(config) {
   const app = express()
@@ -31,8 +37,14 @@ export function createApp(config) {
   app.use(cookieParser())
   app.use('/api/health', healthRouter)
   app.use('/api/auth', createAuthRouter(config))
+  app.use('/api/calendar', createCalendarRouter(config))
   app.use('/api/ai/generate-plan/fast', createFastAiRouter(config))
-  app.use('/api/ai', createAiRouter(config))
+  app.use('/api/ai/generate-plan', createFastAiRouter(config))
+  app.use(
+    '/api/ai/reschedule-suggestions',
+    createRescheduleSuggestionsRouter(config),
+  )
+  app.use('/api/ai/task-changes', createTaskChangesRouter(config))
   app.use('/api/goals', createGoalsRouter(config))
   app.use('/api/tasks', createTasksRouter(config))
 
@@ -71,6 +83,7 @@ async function startServer() {
   const app = createApp(config)
   const server = app.listen(config.port, () => {
     console.log(`FINIT API listening on port ${config.port}; MongoDB is connected.`)
+    startTaskReminderScheduler(config)
   })
 
   server.on('error', (error) => {

@@ -4,6 +4,7 @@ import { HttpError } from '../errors/HttpError.js'
 import { createAuthenticationMiddleware } from '../middleware/authenticate.js'
 import { createCsrfProtection } from '../middleware/requireCsrf.js'
 import Goal from '../models/Goal.js'
+import IndividualTaskReminderDelivery from '../models/IndividualTaskReminderDelivery.js'
 import Task from '../models/Task.js'
 import { parseGoalFields, requireObjectId } from '../validation/resources.js'
 
@@ -14,6 +15,7 @@ function serializeTask(task) {
     title: task.title,
     description: task.description,
     dueDate: task.dueDate,
+    reminderTime: task.reminderTime || null,
     status: task.status,
     priority: task.priority,
     completedAt: task.completedAt,
@@ -69,7 +71,10 @@ async function getProgressCounts(ownerId, goalIds) {
   )
 }
 
-export function createGoalsRouter(config) {
+export function createGoalsRouter(
+  config,
+  { IndividualDeliveryModel = IndividualTaskReminderDelivery } = {},
+) {
   const router = Router()
   router.use(createAuthenticationMiddleware(config))
   const requireCsrf = createCsrfProtection(config.clientOrigin)
@@ -105,7 +110,7 @@ export function createGoalsRouter(config) {
     const [counts, tasks] = await Promise.all([
       getProgressCounts(ownerId, [String(goal._id)]),
       Task.find({ owner: ownerId, goalId: goal._id })
-        .sort({ dueDate: 1, createdAt: 1 })
+        .sort({ dueDate: 1, createdAt: 1, _id: 1 })
         .lean(),
     ])
 
@@ -142,17 +147,76 @@ export function createGoalsRouter(config) {
       throw new HttpError(404, 'GOAL_NOT_FOUND', 'Goal was not found.')
     }
 
-    const hasTasks = await Task.exists({ owner: ownerId, goalId: goal._id })
-    if (hasTasks) {
-      throw new HttpError(
-        409,
-        'GOAL_HAS_TASKS',
-        'Move or delete this goal’s tasks before deleting the goal.',
+    const taskIds = await Task.find({ owner: ownerId, goalId: goal._id })
+      .select('_id')
+      .lean()
+    let deletedTaskCount = 0
+    let deletedReminderDeliveryCount = 0
+    const deleteGoalData = async (session) => {
+      const options = session ? { session } : {}
+      if (taskIds.length) {
+        const reminderResult = await IndividualDeliveryModel.deleteMany(
+          {
+            userId: ownerId,
+            taskId: { $in: taskIds.map((task) => task._id) },
+          },
+          options,
+        )
+        deletedReminderDeliveryCount = reminderResult.deletedCount
+      }
+      const taskResult = await Task.deleteMany(
+        { owner: ownerId, goalId: goal._id },
+        options,
       )
+      deletedTaskCount = taskResult.deletedCount
+      const result = await Goal.deleteOne(
+        { _id: goal._id, owner: ownerId },
+        options,
+      )
+      if (result.deletedCount !== 1) {
+        throw new HttpError(
+          409,
+          'GOAL_DELETE_CONFLICT',
+          'The goal changed before it could be deleted. Please try again.',
+        )
+      }
+      return {
+        deletedReminderDeliveryCount,
+        deletedTaskCount,
+      }
     }
 
-    await goal.deleteOne()
-    return response.status(200).json({ success: true })
+    let session
+    let deletionSummary
+    try {
+      session = await mongoose.startSession()
+      deletionSummary = await session.withTransaction(() =>
+        deleteGoalData(session),
+      )
+    } catch (error) {
+      const transactionUnsupported =
+        error?.code === 20 ||
+        error?.code === 303 ||
+        error?.codeName === 'IllegalOperation' ||
+        /Transaction numbers are only allowed|transactions are not supported/i.test(
+          error?.message || '',
+        )
+      if (!transactionUnsupported) {
+        throw error
+      }
+
+      deletionSummary = await deleteGoalData()
+    } finally {
+      if (session) {
+        await session.endSession()
+      }
+    }
+
+    return response.status(200).json({
+      success: true,
+      deletedGoalId: String(goal._id),
+      ...deletionSummary,
+    })
   })
 
   return router

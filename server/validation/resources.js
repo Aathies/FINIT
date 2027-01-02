@@ -131,11 +131,19 @@ export function parseGoalFields(body, { current, creating = false } = {}) {
   return updates
 }
 
-export function parseTaskFields(body, { creating = false } = {}) {
+export function parseTaskFields(body, { creating = false, current } = {}) {
   requireObjectBody(body)
   rejectUnknownFields(
     body,
-    new Set(['title', 'description', 'dueDate', 'priority', 'status', 'goalId']),
+    new Set([
+      'title',
+      'description',
+      'dueDate',
+      'reminderTime',
+      'priority',
+      'status',
+      'goalId',
+    ]),
   )
 
   const updates = {}
@@ -148,6 +156,22 @@ export function parseTaskFields(body, { creating = false } = {}) {
   if (hasOwn(body, 'dueDate')) {
     updates.dueDate = parseDateOnly(body.dueDate, 'Due date')
   }
+  if (hasOwn(body, 'reminderTime')) {
+    if (body.reminderTime === null) {
+      updates.reminderTime = null
+    } else if (
+      typeof body.reminderTime === 'string' &&
+      /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(body.reminderTime)
+    ) {
+      updates.reminderTime = body.reminderTime
+    } else {
+      throw new HttpError(
+        400,
+        'INVALID_REMINDER_TIME',
+        'Reminder time must use 24-hour HH:mm format or be null.',
+      )
+    }
+  }
   if (hasOwn(body, 'priority')) {
     updates.priority = parseEnum(body.priority, TASK_PRIORITIES, 'priority')
   }
@@ -157,6 +181,20 @@ export function parseTaskFields(body, { creating = false } = {}) {
   if (hasOwn(body, 'goalId')) {
     updates.goalId =
       body.goalId === null ? null : requireObjectId(body.goalId, 'Goal ID')
+  }
+
+  const dueDate = hasOwn(updates, 'dueDate')
+    ? updates.dueDate
+    : current?.dueDate
+  const reminderTime = hasOwn(updates, 'reminderTime')
+    ? updates.reminderTime
+    : current?.reminderTime
+  if (reminderTime && !dueDate) {
+    throw new HttpError(
+      400,
+      'REMINDER_REQUIRES_DUE_DATE',
+      'A due date is required to schedule a task reminder.',
+    )
   }
 
   return updates

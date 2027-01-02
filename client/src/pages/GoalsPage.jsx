@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Plus, Target } from 'lucide-react'
+import { ArrowRight, Pencil, Plus, Target, Trash2 } from 'lucide-react'
 import {
   createGoal,
   deleteGoal,
@@ -16,7 +16,6 @@ import Modal from '../components/common/Modal.jsx'
 import ProgressBar from '../components/common/ProgressBar.jsx'
 import ConfirmDialog from '../components/productivity/ConfirmDialog.jsx'
 import GoalForm from '../components/productivity/GoalForm.jsx'
-import TaskPilotLayout from '../components/productivity/TaskPilotLayout.jsx'
 import { formatDateOnly } from '../utils/dateOnly.js'
 import './ProductivityPages.css'
 
@@ -32,6 +31,7 @@ function GoalsPage() {
   const [deleteError, setDeleteError] = useState('')
   const [isDeleting, setIsDeleting] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const deleteInFlightRef = useRef(false)
 
   const loadGoals = useCallback(async () => {
     setIsLoading(true)
@@ -80,9 +80,10 @@ function GoalsPage() {
   }
 
   async function handleDelete() {
-    if (!deleteTarget) {
+    if (!deleteTarget || deleteInFlightRef.current) {
       return
     }
+    deleteInFlightRef.current = true
     setDeleteError('')
     setIsDeleting(true)
     try {
@@ -95,12 +96,13 @@ function GoalsPage() {
         error instanceof Error ? error.message : 'Goal could not be deleted.',
       )
     } finally {
+      deleteInFlightRef.current = false
       setIsDeleting(false)
     }
   }
 
   return (
-    <TaskPilotLayout>
+    <>
       <section className="productivity-heading">
         <div>
           <p className="section-heading__eyebrow">YOUR PERSONAL SPACE / GOALS</p>
@@ -190,18 +192,34 @@ function GoalsPage() {
                 >
                   View goal
                 </Button>
-                <Button onClick={() => openEdit(goal)} size="sm" variant="ghost">
-                  Edit
+                <Button
+                  aria-label={`Edit goal: ${goal.title}`}
+                  className="goal-card__action-icon goal-card__action-icon--edit"
+                  icon={<Pencil aria-hidden="true" />}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    openEdit(goal)
+                  }}
+                  size="icon"
+                  title="Edit goal"
+                  variant="ghost"
+                >
+                  <span className="sr-only">Edit goal</span>
                 </Button>
                 <Button
-                  onClick={() => {
+                  aria-label={`Delete goal: ${goal.title}`}
+                  className="goal-card__action-icon goal-card__action-icon--delete"
+                  icon={<Trash2 aria-hidden="true" />}
+                  onClick={(event) => {
+                    event.stopPropagation()
                     setDeleteError('')
                     setDeleteTarget(goal)
                   }}
-                  size="sm"
+                  size="icon"
+                  title="Delete goal"
                   variant="ghost"
                 >
-                  Delete
+                  <span className="sr-only">Delete goal</span>
                 </Button>
               </div>
             </Card>
@@ -225,7 +243,7 @@ function GoalsPage() {
 
       <ConfirmDialog
         busy={isDeleting}
-        description="Goals with tasks cannot be deleted. Move or remove their tasks first."
+        description={`Delete “${deleteTarget?.title || 'goal'}” and all associated tasks and task reminder records? This cannot be undone.`}
         error={deleteError}
         onCancel={() => {
           setDeleteTarget(null)
@@ -233,9 +251,10 @@ function GoalsPage() {
         }}
         onConfirm={handleDelete}
         open={Boolean(deleteTarget)}
+        confirmLabel="Delete Goal"
         title={`Delete “${deleteTarget?.title || 'goal'}”?`}
       />
-    </TaskPilotLayout>
+    </>
   )
 }
 

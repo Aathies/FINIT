@@ -22,6 +22,7 @@ function serializeTask(task) {
     title: task.title,
     description: task.description,
     dueDate: task.dueDate,
+    reminderTime: task.reminderTime || null,
     status: task.status,
     priority: task.priority,
     completedAt: task.completedAt,
@@ -134,7 +135,7 @@ export function createTasksRouter(config) {
       throw new HttpError(404, 'TASK_NOT_FOUND', 'Task was not found.')
     }
 
-    const fields = parseTaskFields(request.body)
+    const fields = parseTaskFields(request.body, { current: task })
     await validateGoalOwnership(fields.goalId, request.authUser.id)
     const previousStatus = task.status
     Object.assign(task, fields)

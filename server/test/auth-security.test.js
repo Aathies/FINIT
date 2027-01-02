@@ -16,7 +16,7 @@ import {
 import { HttpError } from '../errors/HttpError.js'
 import { errorHandler } from '../middleware/errorHandler.js'
 import { createCsrfProtection } from '../middleware/requireCsrf.js'
-import User from '../models/User.js'
+import User, { toPublicUser } from '../models/User.js'
 
 test('session JWTs are signed, scoped, and reject invalid tokens', () => {
   const secret = randomBytes(64).toString('hex')
@@ -24,6 +24,7 @@ test('session JWTs are signed, scoped, and reject invalid tokens', () => {
   const claims = verifySessionToken(token, secret)
 
   assert.equal(claims.sub, 'user-id')
+  assert.equal(claims.ver, 0)
   assert.equal(claims.iss, 'finit-api')
   assert.equal(claims.aud, 'taskpilot-client')
   assert.equal(verifySessionToken(token, randomBytes(64).toString('hex')), null)
@@ -83,14 +84,36 @@ test('user schema stores a non-selectable password hash and verifies passwords',
   assert.equal(User.schema.path('email').options.unique, true)
   assert.equal(User.schema.path('passwordHash').options.select, false)
   assert.equal(User.schema.path('profileImage').defaultValue, null)
-  assert.equal(User.schema.path('timezone').defaultValue, 'UTC')
+  assert.equal(User.schema.path('timezone').defaultValue, 'Asia/Kolkata')
   assert.equal(User.schema.path('isEmailVerified').defaultValue, false)
+  assert.equal(User.schema.path('sessionVersion').defaultValue, 0)
   assert.notEqual(user.passwordHash, password)
   assert.equal(user.profileImage, null)
-  assert.equal(user.timezone, 'UTC')
+  assert.equal(user.timezone, 'Asia/Kolkata')
   assert.equal(user.isEmailVerified, false)
+  assert.equal(user.sessionVersion, 0)
   assert.equal(await user.comparePassword(password), true)
   assert.equal(await user.comparePassword('incorrect password'), false)
+})
+
+test('public users preserve valid timezones and fall back for missing or invalid values', () => {
+  const baseUser = {
+    _id: 'user-id',
+    name: 'Test User',
+    email: 'test@example.invalid',
+    isEmailVerified: true,
+  }
+
+  assert.equal(toPublicUser({ ...baseUser, timezone: 'UTC' }).timezone, 'UTC')
+  assert.equal(
+    toPublicUser({ ...baseUser, timezone: 'America/Los_Angeles' }).timezone,
+    'America/Los_Angeles',
+  )
+  assert.equal(toPublicUser(baseUser).timezone, 'Asia/Kolkata')
+  assert.equal(
+    toPublicUser({ ...baseUser, timezone: 'Not/A_Timezone' }).timezone,
+    'Asia/Kolkata',
+  )
 })
 
 test('auth routes validate registration, authenticate sessions, and clear logout cookies', async () => {
@@ -199,6 +222,7 @@ test('auth routes validate registration, authenticate sessions, and clear logout
     const sessionCookie = getSetCookie(signupResponse, SESSION_COOKIE_NAME)
     assert.equal(signupResponse.status, 201)
     assert.equal(signupBody.user.email, 'route-test@example.invalid')
+    assert.equal(signupBody.user.timezone, 'Asia/Kolkata')
     assert.equal('password' in signupBody.user, false)
     assert.equal('passwordHash' in signupBody.user, false)
     assert.match(sessionCookie, /HttpOnly/i)

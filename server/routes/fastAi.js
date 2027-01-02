@@ -6,6 +6,12 @@ import { createCsrfProtection } from '../middleware/requireCsrf.js'
 import Goal from '../models/Goal.js'
 import Task from '../models/Task.js'
 import { generateFastGoalPlan } from '../services/cloudflarePlanner.js'
+import { generateConstrainedPlan } from '../services/generateConstrainedPlan.js'
+import {
+  parseTaskPlanRequest,
+  validateTaskPlanReplay,
+  validateRequestedTaskPositions,
+} from '../validation/aiPlanning.js'
 import { requireObjectBody, requireObjectId } from '../validation/resources.js'
 import { validateFastGeneratedTasks } from '../validation/fastAiPlan.js'
 
@@ -31,6 +37,7 @@ function serializeTask(task) {
     title: task.title,
     description: task.description,
     dueDate: task.dueDate,
+    reminderTime: task.reminderTime || null,
     status: task.status,
     priority: task.priority,
     completedAt: task.completedAt,
@@ -41,11 +48,15 @@ function serializeTask(task) {
 
 function requirePlanRequest(request) {
   const body = requireObjectBody(request.body)
-  if (Object.keys(body).some((field) => field !== 'goalId')) {
+  if (
+    Object.keys(body).some(
+      (field) => !['goalId', 'taskCount', 'instructions'].includes(field),
+    )
+  ) {
     throw new HttpError(
       400,
       'INVALID_FIELD',
-      'Only the goal ID may be provided for an AI plan request.',
+      'Only the goal ID, task count, and instructions may be provided for an AI plan request.',
     )
   }
   if (body.goalId === undefined) {
@@ -67,6 +78,7 @@ function requirePlanRequest(request) {
   return {
     goalId: requireObjectId(body.goalId, 'Goal ID'),
     idempotencyKey: `${FAST_IDEMPOTENCY_PREFIX}${idempotencyKey}`,
+    ...parseTaskPlanRequest(body),
   }
 }
 
@@ -90,7 +102,13 @@ export function createFastAiRouter(
   const requireCsrf = createCsrfProtection(config.clientOrigin)
 
   router.post('/', requireCsrf, async (request, response) => {
-    const { goalId, idempotencyKey } = requirePlanRequest(request)
+    const {
+      goalId,
+      idempotencyKey,
+      taskCount,
+      instructions,
+      positionedTasks,
+    } = requirePlanRequest(request)
     const ownerId = request.authUser.id
     const goal = await Goal.findOne({ _id: goalId, owner: ownerId }).lean()
     if (!goal) {
@@ -103,6 +121,7 @@ export function createFastAiRouter(
       idempotencyKey,
     )
     if (existingGeneration.length) {
+      validateTaskPlanReplay(existingGeneration, { taskCount, positionedTasks })
       return response.status(200).json({
         success: true,
         replayed: true,
@@ -134,32 +153,38 @@ export function createFastAiRouter(
     const existingTasks = await Task.find({ owner: ownerId, goalId: goal._id })
       .select('title dueDate status')
       .sort({ dueDate: 1, createdAt: 1 })
-      .limit(20)
       .lean()
+    validateRequestedTaskPositions(positionedTasks, existingTasks)
 
-    const result = await generatePlan({
-      goal: {
-        title: goal.title,
-        description: goal.description,
-        startDate: goal.startDate,
-        targetDate: goal.targetDate,
-        status: goal.status,
+    const generatedTasks = await generateConstrainedPlan({
+      generatePlan,
+      context: {
+        goal: {
+          title: goal.title,
+          description: goal.description,
+          startDate: goal.startDate,
+          targetDate: goal.targetDate,
+          status: goal.status,
+        },
+        currentDate,
+        planningStartDate,
+        timezone: request.authUser.timezone || 'UTC',
+        existingTasks: existingTasks.slice(0, 20).map(
+          ({ title, dueDate, status }) => ({ title, dueDate, status }),
+        ),
+        ...(taskCount === undefined ? {} : { taskCount }),
+        ...(positionedTasks.length ? { positionedTasks } : {}),
+        ...(instructions ? { instructions } : {}),
       },
-      currentDate,
-      planningStartDate,
-      timezone: request.authUser.timezone || 'UTC',
-      existingTasks: existingTasks.map(({ title, dueDate, status }) => ({
-        title,
-        dueDate,
-        status,
-      })),
-    })
-
-    const generatedTasks = validateFastGeneratedTasks(result, {
-      startDate: planningStartDate,
-      currentDate,
-      targetDate: goal.targetDate,
-      existingTasks,
+      validate: (result) =>
+        validateFastGeneratedTasks(result, {
+          startDate: planningStartDate,
+          currentDate,
+          targetDate: goal.targetDate,
+          existingTasks,
+          taskCount,
+          positionedTasks,
+        }),
     })
 
     let session

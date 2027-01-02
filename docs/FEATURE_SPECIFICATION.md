@@ -2,17 +2,17 @@
 
 **Document status:** Product requirements and implementation plan  
 **Scope:** Personal productivity for an individual authenticated user  
-**Implementation status:** The current foundation and implemented Phase 5–7 behavior are identified below. Remaining requirements are product intent, not claims of implementation.
+**Implementation status:** The current foundation and implemented behavior are identified below. Remaining requirements are product intent, not claims of implementation.
 
 ## 1. Product overview
 
-TaskPilot is FINIT's premium AI-powered personal productivity platform. A user records individual goals, plans dated tasks, schedules and completes work, and reviews progress. Gemini and Cloudflare Workers AI can propose goal plans, while the user remains in control of changes to their schedule.
+TaskPilot is FINIT's premium AI-powered personal productivity platform. A user records individual goals, plans dated tasks, schedules and completes work, and reviews progress. Cloudflare Workers AI generates goal plans; Gemini proposes overdue-task rescheduling, while the user remains in control of schedule changes.
 
 The product is for one person managing their own information. Goals, tasks, schedules, profile data, notifications, and analytics belong to the authenticated user. There are no shared workspaces or other users' tasks.
 
 ### Current foundation
 
-Phase 1–4 established the project setup, API health route, visual design system, and responsive product-preview landing page. The landing page includes an in-browser, local-only goal sandbox; its sample tasks are not sent to an AI provider or persisted. Phase 5 provides MongoDB/Mongoose-backed account registration and login, bcrypt password hashing, JWT sessions in HTTP-only cookies, CSRF protection, and a protected account dashboard. Phase 6 adds authenticated, owner-scoped goal and task CRUD, derived goal progress, and real dashboard summaries. Phase 7 adds backend-only Gemini and Cloudflare Workers AI function-calling planners on goal details; validated generated tasks are persisted to MongoDB. `/design-system` remains available, and the original foundation/health diagnostic is at `/foundation`. Atlas authentication and live AI calls require private `server/.env` configuration and must be verified with the user's Atlas cluster and provider credentials. Email and calendar integrations are not implemented. Other product features remain planned until implemented and verified against the acceptance requirements below.
+Phase 1–4 established the project setup, API health route, visual design system, and responsive product-preview landing page. The landing page includes an in-browser, local-only goal sandbox; its sample tasks are not sent to an AI provider or persisted. Phase 5 provides MongoDB/Mongoose-backed account registration and login, bcrypt password hashing, JWT sessions in HTTP-only cookies, CSRF protection, and a protected account dashboard. Phase 6 adds authenticated, owner-scoped goal and task CRUD, derived goal progress, and real dashboard summaries. Subsequent phases add server-only Cloudflare goal-plan generation, Gemini overdue-task rescheduling proposals, approved task updates, goal deletion with dependent-record cleanup, and email reminders. `/design-system` remains available, and the original foundation/health diagnostic is at `/foundation`. Atlas authentication and live AI calls require private `server/.env` configuration and must be verified with the user's Atlas cluster and provider credentials. Email delivery and live AI calls are not considered verified without explicit real-service testing. Other product features remain planned until implemented and verified against the acceptance requirements below.
 
 ## 2. Product scope
 
@@ -192,27 +192,15 @@ Google sign-in may be added after the email/password workflow is stable. Apple, 
 
 AI features are advisory. They must be scoped to the current user's data and must not silently alter saved tasks.
 
-### 6.1 AI Goal Planner — P0
+### 6.1 Generate AI Plan — Cloudflare Workers AI — P0
 
-The required `create_tasks` flow is:
+Normal goal/task plan generation uses Cloudflare Workers AI only. The authenticated `POST /api/ai/generate-plan` endpoint (with `/api/ai/generate-plan/fast` retained as a compatibility alias) accepts a goal ID, session cookie, CSRF token, and UUID `Idempotency-Key`. The backend checks ownership, resolves the current date using the account timezone, and sends goal details plus at most 20 existing task summaries to Cloudflare. `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_AI_MODEL` stay server-side; the default model is `@cf/google/gemma-4-26b-a4b-it`.
 
-1. Accept an authenticated goal ID and retrieve the goal using both its ID and the verified owner ID.
-2. Derive today's date on the backend in the account timezone and include at most 20 concise existing-task summaries.
-3. Call the official `@google/genai` Gemini GenerateContent API using the centralized `gemini-helium` model, minimal thinking, a 4096-token output limit, and a required `create_tasks` function declaration in `tools` with `toolConfig.functionCallingConfig` set to `ANY`.
-4. Receive the function-call step and validate task count, exact fields, titles/descriptions, calendar dates, date range, priorities, and duplicate titles on the backend.
-5. Persist only a fully validated batch as pending tasks associated with the authenticated owner and goal; refresh the goal detail and progress in the frontend.
+Cloudflare must return the required `create_tasks` function shape. The backend validates task count, exact fields, titles/descriptions, calendar dates, goal range, priorities, positions, and duplicate titles before persistence. Validated tasks are saved as one MongoDB transaction and associated with the authenticated owner and goal. The existing preview/approval workflow for AI task-list modifications remains separate. `GEMINI_API_KEY` is reserved exclusively for missed-task rescheduling; Gemini is not used for normal goal plan generation. Automated tests mock the provider and persistence and do not make external or paid calls.
 
-The implemented endpoint is `POST /api/ai/generate-plan` with `{ "goalId": "<mongo-object-id>" }`, a session cookie, CSRF token, and UUID `Idempotency-Key`. It returns saved tasks with HTTP 201; a retry with the same key returns the original batch with HTTP 200. MongoDB transactions prevent partial task batches, and a unique partial index prevents duplicate batches from concurrent retries. Gemini credentials stay on the backend in `GEMINI_API_KEY`; missing configuration, provider rate limits, genuine provider/transport timeouts, invalid function calls, and save errors return safe responses. Automated tests mock the provider and persistence and do not make external or paid calls.
+### 6.1.1 AI provider separation
 
-The Gemini integration sets no application-level per-request timeout, overall deadline, or timer-driven abort signal. A request can remain pending until Gemini or its underlying transport responds or terminates it; this is not a claim that Google's infrastructure has no deadlines. Genuine provider and transport failures continue to be handled as errors.
-
-Product safety still calls for users to review/edit proposals before persistence. The current Phase 7 flow persists after the user explicitly clicks **Generate AI Plan**, without a separate preview/approval step; preview, editing, and regeneration remain follow-up product work. Invalid or incomplete Gemini output is rejected and never saved.
-
-### 6.1.1 Fast AI Generator — Cloudflare Workers AI
-
-The separate authenticated endpoint is `POST /api/ai/generate-plan/fast` with the same goal-ID body, session cookie, CSRF token, and UUID idempotency header. It uses the server-only `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_AI_MODEL` environment variables; the default model is `@cf/google/gemma-4-26b-a4b-it`. The service calls the Cloudflare AI v1 chat-completions endpoint using Bearer authentication and required `create_tasks` function calling. It parses `choices[0].message.tool_calls[0].function.arguments`, validates its exact `{ tasks: [{ title, date }] }` shape, and applies backend calendar, goal-range, duplicate-title, and task-count validation before persisting existing `Task` records.
-
-The UI exposes **Fast AI Generator** alongside the existing Gemini action. It sends only server-resolved goal details and at most 20 existing task summaries to the provider. The request has a bounded timeout and no retries; credentials and authorization headers remain backend-only, and provider errors are returned as safe messages. Idempotency keys are provider-scoped so a request cannot replay another planner's batch. Automated tests mock the provider and do not consume Cloudflare credits. The actual authenticated application endpoint has not been live-verified unless explicitly tested with real configuration.
+The goal-details action is named **Generate AI Plan** and invokes the Cloudflare implementation. Provider configuration is checked when used, errors are returned as safe user-facing messages, and API credentials/authorization headers are never returned to the frontend or logged. Automated Cloudflare tests do not consume credits; the live authenticated endpoint is not considered verified unless explicitly tested with real configuration.
 
 ### 6.2 AI Schedule Assistant — P2
 
@@ -220,11 +208,13 @@ Recommend dates and times using the user's existing schedule, goal deadlines, an
 
 ### 6.3 AI Re-planner — P1
 
-- Identify missed tasks and remaining incomplete tasks for a goal.
-- Ask Gemini for a revised proposal using the current date and relevant schedule context.
-- Show proposed changes and let the user review, edit, and approve them.
-- Save only approved changes.
-- Never silently overwrite a user's existing schedule.
+- Identify incomplete overdue tasks using the authenticated user's local date.
+- Ask the user for a new completion date and optional replanning instructions.
+- Use the server-only `GEMINI_API_KEY` for a structured proposal that includes goal and remaining task context.
+- Default to changing only the selected task; only propose broader changes when requested.
+- Validate the proposal and show prior/proposed dates, unchanged tasks, and the explanation before approval.
+- Reuse the expiring task-change approval token and atomic apply flow; never persist during preview.
+- Keep completed tasks and the goal deadline unchanged. Preserve reminder time when updating task dates.
 
 ### 6.4 AI Productivity Insights — P2
 
@@ -236,7 +226,7 @@ Generate an optional morning summary of high-priority tasks and important deadli
 
 ### 6.6 Calendar export — P1
 
-Export a user's tasks as an `.ics` file, including due dates and available start/end times. Use all-day events when no time is set. Escape ICS text values and generate dates/times in a way that preserves the user's timezone.
+Export the authenticated user's dated tasks and goal deadlines as an `.ics` file. Task and goal dates are date-only, so emit all-day events with exclusive next-day `DTEND` values rather than inventing start/end times. Include the effective IANA timezone as calendar metadata; escape and fold ICS text, use stable opaque event UIDs, and scope all records to the authenticated owner. No external calendar-provider integration is required.
 
 ## 7. Settings and support
 
@@ -337,12 +327,11 @@ The current architecture is a React/Vite JavaScript client and an Express ES-mod
 
 ### 10.4 AI planning, scheduling, and re-planning
 
-- **Frontend:** Implemented **Generate AI Plan** action on goal details, loading/error/success feedback, request de-duplication, and task/progress refresh. A plan preview/editor, regeneration and approval controls, schedule-conflict display, and re-planning review remain planned.
-- **Backend/API:** Implemented authenticated `POST /api/ai/generate-plan` and `POST /api/ai/generate-plan/fast`. Keep Gemini and Cloudflare requests, credentials, and function declarations in backend services, not client code.
+- **Frontend:** Implemented the Cloudflare-backed **Generate AI Plan** action, missed-task date selection, optional rescheduling instructions, proposal preview, and explicit approve/reject controls.
+- **Backend/API:** `POST /api/ai/generate-plan` uses Cloudflare; `POST /api/ai/task-changes/reschedule-propose` uses Gemini with the existing `GEMINI_API_KEY`. Gemini is exclusively for missed-task rescheduling; keys and function declarations remain server-side.
 - **Data:** Validated output is persisted as existing `Task` records. Internal request/batch indexes on tasks provide idempotency and are excluded from API output. No duplicate goal/task model was introduced.
-- **Integrations/dependencies:** Gemini uses the official `@google/genai` Gemini GenerateContent API and Gemini Helium model (`gemini-helium`); Cloudflare uses `@cf/google/gemma-4-26b-a4b-it` by default. `GEMINI_API_KEY` or `CLOUDFLARE_ACCOUNT_ID` plus `CLOUDFLARE_API_TOKEN` is optional at startup and required only for its matching planner. Automated tests mock both providers and MongoDB, without paid/provider requests. Use Node.js 22 or newer.
-- **Security/performance:** Send only goal details and a bounded set of the owner's tasks to Gemini; validate model output; enforce per-user ownership; protect the key server-side; use CSRF protection; apply no application-level request timeout or timer-driven abort; retry at most once for HTTP 408/5xx responses, but do not retry HTTP 429 quota/rate-limit responses, genuine connection/transport timeouts, authentication, or validation errors; and enforce task-count/date/priority rules and idempotency. Safe provider diagnostics include error class, status/code when available, timeout classification, attempts, and Gemini duration; they exclude prompts, credentials, and user data. Duration logs also cover validation, persistence, and total request timings. A separate user approval step remains a product gap.
-- **Security/performance:** Cloudflare credentials remain server-only; validate the required function call and exact task shape, enforce owner and goal date boundaries, use CSRF and provider-scoped idempotency, cap the request at 20 seconds, and do not retry. Never log tokens or authorization headers. Gemini has no application-level request timeout; genuine provider and transport errors continue to be handled. A separate user approval step remains a product gap.
+- **Integrations/dependencies:** Gemini uses the existing `@google/genai` integration and `gemini-helium` model; Cloudflare uses `@cf/google/gemma-4-26b-a4b-it` by default. Automated tests mock providers and MongoDB and make no paid/provider requests. Use Node.js 22 or newer.
+- **Security/performance:** Enforce task/goal ownership and CSRF, validate requested and proposed date-only values in the account timezone, reject completed-task changes, bind approval tokens to task/goal fingerprints, and expire tokens after five minutes. Only explicit approval writes changes. Due-date changes preserve configured reminder times; occurrence-specific delivery keys prevent old-date deliveries from blocking the rescheduled date.
 
 ### 10.5 Reminders and notifications
 
@@ -370,9 +359,9 @@ The current architecture is a React/Vite JavaScript client and an Express ES-mod
 
 ### 10.8 Calendar and export
 
-- **Frontend:** Schedule/calendar views and an export action.
-- **Backend/API:** User-scoped calendar data and `.ics` generation/download endpoint.
-- **Data:** Task due date, optional start/end time, status, and timezone context.
+- **Frontend:** Calendar download actions on Tasks and Goal Details pages.
+- **Backend/API:** Authenticated `GET /api/calendar/export.ics`, optionally filtered to one owned `goalId`.
+- **Data:** Date-only task due dates, goal target dates, status, and the user's effective IANA timezone. Events are all-day; no start/end time fields are implied.
 - **Integrations/dependencies:** Generate the standard `.ics` format in the backend; do not add a calendar provider integration for the initial export.
 - **Security:** Export only the requesting user's tasks; escape ICS content and avoid exposing internal IDs or private fields.
 
@@ -402,57 +391,57 @@ The current architecture is a React/Vite JavaScript client and an Express ES-mod
 
 ## 11. Original assignment compliance checklist
 
-These are final-project acceptance requirements, not claims of current implementation. All remain mandatory unless explicitly marked bonus.
+Checked items reflect repository implementation and automated tests only; they do not claim live third-party verification or deployment. The original Gemini plan-generation requirement is intentionally left unchecked because the current goal planner uses Cloudflare Workers AI.
 
 ### Required stack — Mandatory
 
-- [ ] React with Vite frontend.
-- [ ] Node.js with Express backend.
-- [ ] MongoDB Atlas with Mongoose.
-- [ ] JWT authentication.
-- [ ] bcrypt password hashing.
+- [x] React with Vite frontend.
+- [x] Node.js with Express backend.
+- [x] MongoDB persistence with Mongoose (live Atlas connection not verified).
+- [x] JWT authentication.
+- [x] bcrypt password hashing.
 - [ ] Gemini API with function calling named `create_tasks`.
-- [ ] node-cron scheduled automation.
-- [ ] Nodemailer email.
+- [x] node-cron scheduled automation.
+- [x] Nodemailer email (live delivery not verified).
 - [ ] Vercel frontend deployment.
 - [ ] Render backend deployment.
 
 ### Five mandatory features
 
-- [ ] User enters a goal and receives an AI-generated task plan.
-- [ ] Tasks are displayed by date and can be marked completed.
-- [ ] Users can edit and delete tasks.
-- [ ] Each goal displays a progress bar.
-- [ ] Daily automated email reminders are sent for tasks due that day.
+- [x] User enters a goal and receives an AI-generated task plan through Cloudflare Workers AI.
+- [x] Tasks are displayed by date and can be marked completed.
+- [x] Users can edit and delete tasks.
+- [x] Each goal displays a progress bar.
+- [x] Daily automated email reminders are scheduled for tasks due that day (mocked SMTP tests only).
 
 ### Gemini workflow — Mandatory
 
-- [ ] Accept the user's goal and today's date.
+- [ ] Accept the user's goal and today's date for Gemini plan generation.
 - [ ] Send both to Gemini with a `create_tasks` function definition.
-- [ ] Receive structured task titles and dates.
-- [ ] Validate the generated tasks.
-- [ ] Save approved, validated tasks in MongoDB.
-- [ ] Return/display the generated plan in the frontend.
+- [ ] Receive structured task titles and dates from Gemini.
+- [ ] Validate Gemini-generated tasks.
+- [ ] Save Gemini-generated tasks in MongoDB.
+- [ ] Return/display a Gemini-generated plan in the frontend.
 
 ### Accounts, persistence, and API — Mandatory
 
-- [ ] Signup and login.
-- [ ] Secure password hashing and JWT-protected routes.
-- [ ] Persistent user, goal, and task data.
-- [ ] REST API endpoints.
-- [ ] Credentials stored in environment variables, never in source/client bundles.
+- [x] Signup and login.
+- [x] Secure password hashing and JWT-protected routes.
+- [x] Persistent user, goal, and task data (live Atlas connection not verified).
+- [x] REST API endpoints.
+- [x] Credentials stored in environment variables, never in source/client bundles.
 
 ### Submission — Mandatory
 
 - [ ] GitHub repository.
 - [ ] Live application.
 - [ ] Two-minute demonstration video.
-- [ ] README with screenshots, installation instructions, technology explanation, and AI workflow explanation.
+- [x] README with screenshots, installation instructions, technology explanation, and AI workflow explanation.
 
 ### Bonus
 
-- [ ] AI-assisted re-planning of missed tasks.
-- [ ] `.ics` calendar export.
+- [x] AI-assisted re-planning of missed tasks (automated tests only; live Gemini not verified).
+- [x] `.ics` calendar export.
 
 ## 12. Features intentionally excluded
 

@@ -9,7 +9,7 @@ function FoundationPage() {
     <PageContainer as="main" className="page-shell">
       <div className="mx-auto flex w-full max-w-4xl flex-col justify-center gap-8">
         <div>
-          <p className="section-heading__eyebrow">FINIT / TASKPILOT</p>
+          <p className="section-heading__eyebrow">FINIT / FOUNDATION</p>
           <SectionHeading
             as="h1"
             className="mb-0"

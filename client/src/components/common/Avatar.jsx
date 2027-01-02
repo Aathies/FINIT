@@ -10,7 +10,7 @@ function getInitials(name = '') {
     .toUpperCase()
 }
 
-function Avatar({ alt, className, name = 'TaskPilot user', size = 'md', src }) {
+function Avatar({ alt, className, name = 'FINIT user', size = 'md', src }) {
   const [imageFailed, setImageFailed] = useState(false)
   const accessibleName = alt || name
 

@@ -38,8 +38,8 @@ export function clearSessionCookie(response, nodeEnv) {
   response.clearCookie(SESSION_COOKIE_NAME, options)
 }
 
-export function signSessionToken(userId, secret) {
-  return jwt.sign({ sub: userId }, secret, {
+export function signSessionToken(userId, secret, sessionVersion = 0) {
+  return jwt.sign({ sub: userId, ver: sessionVersion }, secret, {
     algorithm: 'HS256',
     audience: JWT_AUDIENCE,
     expiresIn: '7d',

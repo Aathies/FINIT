@@ -21,27 +21,36 @@ const context = {
   existingTasks: [{ title: 'Choose a platform', dueDate: '2026-12-31', status: 'pending' }],
 }
 
-function response(args = { tasks: [{ title: 'Outline a project', date: '2026-12-30' }] }) {
+function functionCall(argumentsValue, id = 'call_plan', name = 'create_tasks') {
+  return {
+    id,
+    type: 'function',
+    function: { name, arguments: argumentsValue },
+  }
+}
+
+function completion(toolCalls, content = null) {
   return new Response(
     JSON.stringify({
+      id: 'chatcmpl-test',
       choices: [
         {
+          finish_reason: 'tool_calls',
+          index: 0,
           message: {
-            tool_calls: [
-              {
-                type: 'function',
-                function: {
-                  name: 'create_tasks',
-                  arguments: JSON.stringify(args),
-                },
-              },
-            ],
+            role: 'assistant',
+            content,
+            tool_calls: toolCalls,
           },
         },
       ],
     }),
     { status: 200, headers: { 'content-type': 'application/json' } },
   )
+}
+
+function response(args = { tasks: [{ title: 'Outline a project', date: '2026-12-30' }] }) {
+  return completion([functionCall(JSON.stringify(args))])
 }
 
 function plannerWith(fetchImpl, options = {}) {
@@ -74,13 +83,24 @@ test('Cloudflare planner requires account and token configuration without making
 test('Cloudflare planner sends required function calling and parses its JSON arguments', async () => {
   let requestUrl
   let requestInit
+  let requestedTimeout
+  const originalTimeout = AbortSignal.timeout
+  AbortSignal.timeout = (milliseconds) => {
+    requestedTimeout = milliseconds
+    return originalTimeout.call(AbortSignal, milliseconds)
+  }
   const generate = plannerWith(async (url, init) => {
     requestUrl = url
     requestInit = init
     return response()
   })
 
-  const result = await generate(context)
+  let result
+  try {
+    result = await generate(context)
+  } finally {
+    AbortSignal.timeout = originalTimeout
+  }
   const body = JSON.parse(requestInit.body)
   assert.deepEqual(result, {
     tasks: [{ title: 'Outline a project', date: '2026-12-30' }],
@@ -96,7 +116,37 @@ test('Cloudflare planner sends required function calling and parses its JSON arg
   assert.equal(body.tools[0].function.name, 'create_tasks')
   assert.equal(body.tools[0].function.parameters.properties.tasks.maxItems, MAX_FAST_GENERATED_TASKS)
   assert.deepEqual(JSON.parse(body.messages[1].content), context)
+  assert.equal(requestedTimeout, 60_000)
   assert.ok(requestInit.signal instanceof AbortSignal)
+})
+
+test('Cloudflare planner normalizes object arguments, date aliases, nested JSON, and accompanying text', async () => {
+  const payload = completion(
+    [
+      functionCall({
+        tasks: [{ title: 'Outline a project', dueDate: '2026-12-30' }],
+      }),
+      functionCall(
+        JSON.stringify(
+          JSON.stringify({
+            tasks: JSON.stringify([
+              { title: 'Draft the project story', date: '2027-01-10' },
+            ]),
+          }),
+        ),
+        'call_second',
+      ),
+    ],
+    'I prepared the task plan.',
+  )
+  const generate = plannerWith(async () => payload)
+
+  assert.deepEqual(await generate(context), {
+    tasks: [
+      { title: 'Outline a project', date: '2026-12-30' },
+      { title: 'Draft the project story', date: '2027-01-10' },
+    ],
+  })
 })
 
 test('Cloudflare planner rejects malformed, missing, multiple, and unexpected function calls', async () => {
@@ -133,8 +183,8 @@ test('Cloudflare planner rejects malformed, missing, multiple, and unexpected fu
         {
           message: {
             tool_calls: [
-              { type: 'function', function: { name: 'create_tasks', arguments: '{}' } },
-              { type: 'function', function: { name: 'create_tasks', arguments: '{}' } },
+              functionCall(JSON.stringify({ tasks: [{ title: 'Valid', date: '2026-12-30' }] })),
+              functionCall('{}', 'call_unexpected', 'other_function'),
             ],
           },
         },
@@ -164,6 +214,9 @@ test('Cloudflare function arguments reject invalid dates, missing fields, empty 
     { tasks: [{ title: '', date: '2026-12-30' }] },
     { tasks: [{ title: 'Bad date', date: '2027-02-30' }] },
     { tasks: [{ title: 'Null date', date: null }] },
+    { tasks: [{ title: 'Unexpected field', date: '2026-12-30', notes: 'extra' }] },
+    { tasks: 'not a task list' },
+    42,
     {
       tasks: Array.from({ length: MAX_FAST_GENERATED_TASKS + 1 }, (_, index) => ({
         title: `Task ${index + 1}`,

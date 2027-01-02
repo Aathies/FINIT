@@ -8,6 +8,7 @@ function ConfirmDialog({
   onCancel,
   onConfirm,
   open,
+  confirmLabel = 'Delete',
   title,
 }) {
   return (
@@ -23,7 +24,7 @@ function ConfirmDialog({
             onClick={onConfirm}
             variant="destructive"
           >
-            Delete
+            {confirmLabel}
           </Button>
         </>
       }
